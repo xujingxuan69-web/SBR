@@ -20,7 +20,7 @@ namespace SBR.GAS.AttributeSystem.ScriptableObjects
             Value = value;
         }
 
-        [ShowEditorOnlyMetadata] public AttributeSO Attribute;
+        public AttributeSO Attribute;
         public float Value;
     }
 }

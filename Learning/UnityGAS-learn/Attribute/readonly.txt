@@ -1,0 +1,8 @@
+在结构体(struct)的方法声明中使用，作用是限制当前方法，使它不直接修改当前结构体实例，如果直接修改当前结构体实例的字段，则会报错
+
+如下例
+public struct Attribute
+{
+	public readonly void OnAttributeChanged( ... ) { ... }
+	//如上所述，当前方法OnAttributeChanged不能对当前实例产生直接修改效果，如修改结构体的变量
+}

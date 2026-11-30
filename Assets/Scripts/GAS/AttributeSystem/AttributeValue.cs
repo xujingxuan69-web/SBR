@@ -20,10 +20,10 @@ namespace SBR.GAS.AttributeSystem
         [field: SerializeField, Tooltip("临时值-受效果影响")] 
         public float CurrentValue { get; set; }
 
-        //核心属性修饰器-包括永久增益、被动效果等加成
+        //核心修饰器-包括永久增益、被动效果等加成
         public Modifier CoreModifier;
 
-        //外部效果修饰器-包括临时的Buff、技能效果等加成
+        //外部修饰器-包括临时的Buff、技能效果等加成
         public Modifier ExternalModifier;
 
         public AttributeValue(AttributeSO attribute)

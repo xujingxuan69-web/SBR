@@ -10,6 +10,7 @@ namespace SBR.GAS.AttributeSystem
             AttributeSystemBehaviour attributeSystem);
     }
 
+
     [Serializable]  
     //允许Unity序列化当前类的实例，使通过SerializeReference和SubclassSelector选中当前类为计算规则
     public class InitialAttributeValueCalculator : IAttributeValueCalculator
@@ -17,6 +18,7 @@ namespace SBR.GAS.AttributeSystem
         public AttributeValue Calculate(AttributeValue baseValue,
             AttributeSystemBehaviour attributeSystem) => baseValue;
     }
+
 
     [Serializable]
     public class CurrentAttributeValueCalculator : IAttributeValueCalculator
@@ -29,6 +31,7 @@ namespace SBR.GAS.AttributeSystem
             if (attributeValue.ExternalModifier.Overriding != 0)
             {   //Overriding-如装备的效果为让生命值翻倍，但攻击力为-1，就要使用该效果
                 attributeValue.CurrentValue = attributeValue.ExternalModifier.Overriding;
+                attributeValue.ExternalModifier.IsOverrideZero = false;
                 return attributeValue;
             }
             else if (attributeValue.ExternalModifier.IsOverrideZero)
@@ -40,6 +43,7 @@ namespace SBR.GAS.AttributeSystem
             if (attributeValue.CoreModifier.Overriding != 0)
             {
                 attributeValue.CurrentValue = attributeValue.CoreModifier.Overriding;
+                attributeValue.CoreModifier.IsOverrideZero = false;
                 return attributeValue;
             }
             else if (attributeValue.CoreModifier.IsOverrideZero)
@@ -55,11 +59,14 @@ namespace SBR.GAS.AttributeSystem
     }
 
     public static class AttributeValueExtensions
-    { 
+    {
         public static float GetCoreValue(this AttributeValue attributeValue)
         {
             if (attributeValue.CoreModifier.Overriding != 0)
+            {
+                attributeValue.CoreModifier.IsOverrideZero = false;
                 return attributeValue.CoreModifier.Overriding;
+            }
             else if (attributeValue.CoreModifier.IsOverrideZero)
                 return 0;
 
