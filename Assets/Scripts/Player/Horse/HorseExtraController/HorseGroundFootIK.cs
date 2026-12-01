@@ -1,6 +1,6 @@
 using UnityEngine;
 
-[DefaultExecutionOrder(10000)]  //—”∫Û÷¥––£¨±£÷§≤ª≥ˆ¥Ì
+[DefaultExecutionOrder(10000)]  //Âª∂ÂêéÊâßË°åÔºåÈÅøÂÖçÊä•Èîô
 public sealed class HorseGroundFootIK : MonoBehaviour
 {
     [SerializeField] private HorseFootPoseReader[] feet = new HorseFootPoseReader[4];
@@ -45,36 +45,36 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
             bool hitGround = Physics.Raycast(origin, -transform.up, out RaycastHit hit, rayLength, groundMask,
                 QueryTriggerInteraction.Ignore);
-            float groundDistance = hitGround ? Vector3.Distance(probePosition, hit.point) : float.PositiveInfinity;
+            float groundDistance = hitGround
+                ? Vector3.Dot(probePosition - hit.point, transform.up)
+                : float.PositiveInfinity;
             Vector3 targetAtGround = fallback;
             string groundDecision = "miss";
             if (hitGround)
             {
                 targetAtGround = hit.point + hit.normal * footHeight + (fallback - probePosition);
-                groundDecision = groundDistance <= maxGroundDistance ? "would-apply-disabled" : "too-far";
+                groundDecision = groundDistance <= maxGroundDistance ? "apply" : "too-far";
             }
 
-            // Ground correction remains disabled during the current isolation test.
-            /*
             if (hitGround && groundDistance <= maxGroundDistance)
             {
                 foot.IKTarget.position = Vector3.Lerp(fallback, targetAtGround, weight);
-                foot.IKTarget.rotation = Quaternion.FromToRotation(transform.up, hit.normal)
-                                         * foot.Leg3Transform.rotation;
+                Quaternion groundRotation = Quaternion.FromToRotation(transform.up, hit.normal)
+                                            * foot.Leg3Transform.rotation;
+                foot.IKTarget.rotation = Quaternion.Slerp(foot.Leg3Transform.rotation, groundRotation, weight);
             }
             else
             {
                 foot.IKTarget.position = fallback;
                 foot.IKTarget.rotation = foot.Leg3Transform.rotation;
             }
-            */
 
             if (i == 0 && debugOnFootIKTarget && Time.unscaledTime >= nextTargetDiagnosticTime)
             {
                 nextTargetDiagnosticTime = Time.unscaledTime + 0.5f;
                 Debug.Log($"[HorseGroundFootIK Target:{name}] foot={foot.name}, sample={fallback:F3}, " +
                           $"jobTarget={foot.AnimationJobIKTargetPosition:F3}, target={foot.IKTarget.position:F3}, " +
-                          $"hit={hitGround}, correction=disabled", this);
+                          $"hit={hitGround}, decision={groundDecision}", this);
             }
 
             LogDiagnostic($"foot[{i}] reader={foot.name}, sample={fallback:F3}, probe={probePosition:F3}, " +
