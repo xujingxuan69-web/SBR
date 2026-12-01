@@ -25,7 +25,7 @@ namespace SBR.GAS.AttributeSystem
         }
 
         public override readonly string ToString()
-            => $"Additive: {Additive}\nMultiplicative：{Multiplicative}\nIsOverride：{IsOverrideZero}\nOverriding：{Overriding}";
+            => $"Additive: {Additive}\nMultiplicative：{Multiplicative}\nIsOverrideZero：{IsOverrideZero}\nOverriding：{Overriding}";
         //ToString()时显示值，readonly使修改不会影响到原Modifier
     }
 }

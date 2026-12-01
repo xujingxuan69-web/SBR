@@ -24,9 +24,9 @@ namespace SBR.GAS.AttributeSystem
     public class CurrentAttributeValueCalculator : IAttributeValueCalculator
     {
         public AttributeValue Calculate(AttributeValue baseValue,
-            AttributeSystemBehaviour attributeSystem) => CalaculateCurrentAttributeValue(baseValue);
+            AttributeSystemBehaviour attributeSystem) => CalculateCurrentAttributeValue(baseValue);
 
-        public static AttributeValue CalaculateCurrentAttributeValue(AttributeValue attributeValue)
+        public static AttributeValue CalculateCurrentAttributeValue(AttributeValue attributeValue)
         {
             if (attributeValue.ExternalModifier.Overriding != 0)
             {   //Overriding-如装备的效果为让生命值翻倍，但攻击力为-1，就要使用该效果

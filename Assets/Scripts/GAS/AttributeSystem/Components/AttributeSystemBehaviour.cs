@@ -15,10 +15,11 @@ namespace SBR.GAS.AttributeSystem.Components
         //事件的订阅方法的格式要与声明委托的订阅方法的格式相同
         //实际上这里的声明与直接用using System + Action/System.Action<...>等价
         public event PostAttributeChangeDelegate PostAttributeChange;
+        //此处是其它脚本的属性变化前后事件的订阅入口
 
         [SerializeField] private bool _initOnAwake = true;
 
-        [SerializeField, Tooltip("属性变化前后调用的事件逻辑")]
+        [SerializeField, Tooltip("在此处添加属性变化前后调用的默认事件")]
         private List<AttributesEventBase> _attributeEvents = new();
 
         [SerializeField, Tooltip("在此处添加默认属性")]
@@ -51,7 +52,8 @@ namespace SBR.GAS.AttributeSystem.Components
             _attributeValues = new List<AttributeValue>();
             
             var attributes = new List<AttributeSO>(_attributes);
-            _attributes = new();
+            _attributes = new();    //new() 和 new <类型>() 的作用是相同的
+            //暂存与清空_attributes是为了复用AddAttribute的添加和去重逻辑
             
             for (var index = 0; index < attributes.Count; index++)
             {
@@ -65,9 +67,9 @@ namespace SBR.GAS.AttributeSystem.Components
             _isCacheDirty = true;
         }
 
-
         public Dictionary<AttributeSO, int> GetAttributeIndexCache()
         {   //在索引可能过期的情况下，重建索引
+            //同时可以通过GetAttributeIndexCache.ContainsKey(AttributeSO)校验是否存在属性
             if (!_isCacheDirty) return _attributeIndexCache;
 
             _attributeIndexCache.Clear();
@@ -81,11 +83,9 @@ namespace SBR.GAS.AttributeSystem.Components
             return _attributeIndexCache;
         }
 
-
-
         public bool TryAddModifierToAttribute(Modifier modifier, AttributeSO attributeToModify,
             EModifierType modifierType = EModifierType.External)
-        {
+        {   //当存在对应属性的前提下，向对应属性添加修饰器
             var cache = GetAttributeIndexCache();
 
             if (!cache.TryGetValue(attributeToModify, out var index)) return false;
@@ -122,8 +122,8 @@ namespace SBR.GAS.AttributeSystem.Components
 
         public void AddAttribute(AttributeSO attribute)
         {
-            var cache = GetAttributeIndexCache();
-            if (cache.ContainsKey(attribute))
+            var cache = GetAttributeIndexCache();   //获取当前属性索引
+            if (cache.ContainsKey(attribute))   //属性去重
                 return;
 
             MarkCacheDirty();
@@ -144,7 +144,7 @@ namespace SBR.GAS.AttributeSystem.Components
         }
 
         private void UpdateAttributeValueIfNotEquals(AttributeValue newValue, AttributeValue oldValue)
-        {
+        {   //在目标值不近似初始值的情况下更新属性值
             if (Mathf.Approximately(newValue.CurrentValue, oldValue.CurrentValue)) return;
 
             SetAttributeValue(oldValue.Attribute, newValue);
@@ -168,7 +168,7 @@ namespace SBR.GAS.AttributeSystem.Components
 
 
         public void SetAttributeBaseValue(AttributeSO attribute, float value)
-        {
+        {   //设置属性的基础值
             if (attribute == null)
             {
                 Debug.LogWarning($"AttributeSystemBehaviour::SetAttributeBaseValue::Attribute is null");
@@ -187,12 +187,12 @@ namespace SBR.GAS.AttributeSystem.Components
             var evaluatedAttribute = attributeValue.CalculateCurrentValue(this);
             SetAttributeValue(attribute, evaluatedAttribute);
 
-            UpdateAttributeValues(); // This attribute could cause other attribute to change
+            UpdateAttributeValues(); //某个属性的变化可能导致其它属性的变化
         }
 
 
         public void SetAttributeValue(AttributeSO attribute, AttributeValue attributeValue)
-        {
+        {   //设置属性值，并触发属性值更改前后的事件
             var cache = GetAttributeIndexCache();
             if (!cache.TryGetValue(attribute, out var index)) return;
 
@@ -202,10 +202,10 @@ namespace SBR.GAS.AttributeSystem.Components
             }
 
             var oldValue = _attributeValues[index];
-            PreAttributeChange?.Invoke(oldValue.Attribute, attributeValue);
+            PreAttributeChange?.Invoke(oldValue.Attribute, attributeValue); 
             _attributeValues[index] = attributeValue;
             PostAttributeChange?.Invoke(attributeValue.Attribute, oldValue, attributeValue);
-
+            
             foreach (var preAttributeChangeChannel in _attributeEvents)
             {
                 if (preAttributeChangeChannel) preAttributeChangeChannel.PostAttributeChange(this, ref oldValue, ref attributeValue);
@@ -214,7 +214,7 @@ namespace SBR.GAS.AttributeSystem.Components
 
 
         public void ResetAllAttributes()
-        {
+        {   //重置属性值，包括基础值、当前值、核心修饰器、外部修饰器
             for (int i = 0; i < _attributeValues.Count; i++)
             {
                 var defaultAttributeValue = new AttributeValue(_attributeValues[i].Attribute);
@@ -224,7 +224,7 @@ namespace SBR.GAS.AttributeSystem.Components
 
 
         public void ResetAttributeModifiers()
-        {
+        {   //重置属性的核心修饰器和外部修饰器
             for (int i = 0; i < _attributeValues.Count; i++)
             {
                 var attributeValue = _attributeValues[i];
@@ -232,6 +232,5 @@ namespace SBR.GAS.AttributeSystem.Components
                 _attributeValues[i] = attributeValue;
             }
         }
-
     }
 }
