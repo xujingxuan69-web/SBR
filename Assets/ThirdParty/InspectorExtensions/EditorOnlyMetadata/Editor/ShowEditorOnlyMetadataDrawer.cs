@@ -25,19 +25,24 @@ public sealed class ShowEditorOnlyMetadataDrawer : PropertyDrawer
 
     public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
     {
-        float height = EditorGUIUtility.singleLineHeight;
         UnityEngine.Object referencedObject = property.hasMultipleDifferentValues
             ? null
             : property.objectReferenceValue;
-        if (referencedObject == null)
-            return height;
+        return EditorGUIUtility.singleLineHeight + GetReferencedMetadataHeight(referencedObject);
+    }
 
+    public static float GetReferencedMetadataHeight(UnityEngine.Object referencedObject)
+    {
+        if (referencedObject == null)
+            return 0f;
+
+        float height = 0f;
         using var serializedTarget = new SerializedObject(referencedObject);
         serializedTarget.UpdateIfRequiredOrScript();
         foreach (MetadataField metadataField in GetMetadataFields(referencedObject.GetType()))
         {
             SerializedProperty metadataProperty = serializedTarget.FindProperty(metadataField.FieldName);
-            if (metadataProperty != null)
+            if (metadataProperty != null && !IsEmptyStringMetadata(metadataProperty))
                 height += GetMetadataHeight(metadataProperty, metadataField);
         }
 
@@ -64,18 +69,23 @@ public sealed class ShowEditorOnlyMetadataDrawer : PropertyDrawer
         UnityEngine.Object referencedObject = property.hasMultipleDifferentValues
             ? null
             : property.objectReferenceValue;
+        var metadataRect = new Rect(position.x, y, position.width, position.height - (y - position.y));
+        DrawReferencedMetadata(metadataRect, referencedObject);
+        EditorGUI.EndProperty();
+    }
+
+    public static void DrawReferencedMetadata(Rect position, UnityEngine.Object referencedObject)
+    {
         if (referencedObject == null)
-        {
-            EditorGUI.EndProperty();
             return;
-        }
 
         using var serializedTarget = new SerializedObject(referencedObject);
         serializedTarget.UpdateIfRequiredOrScript();
+        float y = position.y;
         foreach (MetadataField metadataField in GetMetadataFields(referencedObject.GetType()))
         {
             SerializedProperty metadataProperty = serializedTarget.FindProperty(metadataField.FieldName);
-            if (metadataProperty == null)
+            if (metadataProperty == null || IsEmptyStringMetadata(metadataProperty))
                 continue;
 
             float metadataHeight = GetMetadataHeight(metadataProperty, metadataField)
@@ -106,8 +116,6 @@ public sealed class ShowEditorOnlyMetadataDrawer : PropertyDrawer
             DrawUnappliedProperty(valueRect, metadataProperty, GUIContent.none);
             y += GetMetadataHeight(metadataProperty, metadataField);
         }
-
-        EditorGUI.EndProperty();
     }
 
     private static void DrawUnappliedProperty(
@@ -116,6 +124,12 @@ public sealed class ShowEditorOnlyMetadataDrawer : PropertyDrawer
         bool guiChanged = GUI.changed;
         EditorGUI.PropertyField(position, property, label, true);
         GUI.changed = guiChanged;
+    }
+
+    private static bool IsEmptyStringMetadata(SerializedProperty property)
+    {
+        return property.propertyType == SerializedPropertyType.String
+            && string.IsNullOrWhiteSpace(property.stringValue);
     }
 
     private static string GetDisplayName(FieldInfo field)

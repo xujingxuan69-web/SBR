@@ -1,0 +1,19 @@
+{
+  "name": "SBR.GAS.Editor",
+  "rootNamespace": "SBR.GAS",
+  "references": [
+    "SBR.GAS",
+    "EditorOnlyMetadata.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

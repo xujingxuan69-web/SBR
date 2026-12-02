@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5dca71fe9f7d3964ba98bee3c79c531a, type: 3}
+  m_Name: HorseInitStats
+  m_EditorClassIdentifier: 
+  inheritInitStats: {fileID: 11400000, guid: 93efaa110649e3b44aaf1d1e2574ecff, type: 2}
+  inheritStatsEditorView:
+  - Attribute: {fileID: 11400000, guid: f87805f9db931fe4da814d538707f4b2, type: 2}
+    Value: 100
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 5118a53f20d81404a8e2697d2332222d, type: 2}
+    Value: 100
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: c0e2ca915a17c324fbd7cc096970a197, type: 2}
+    Value: 5
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
+    Value: 0
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
+    Value: 20
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 5527a35a33fe1594f994385f7d0884df, type: 2}
+    Value: 5
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
+    Value: 5
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 1fad4ecd2798ed84cae272f475d81a63, type: 2}
+    Value: 5
+    isInherited: 1
+  nonInheritedStatsEditorView: []
+  <Stats>k__BackingField:
+  - Attribute: {fileID: 11400000, guid: f87805f9db931fe4da814d538707f4b2, type: 2}
+    Value: 100
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 5118a53f20d81404a8e2697d2332222d, type: 2}
+    Value: 100
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: c0e2ca915a17c324fbd7cc096970a197, type: 2}
+    Value: 5
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
+    Value: 0
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
+    Value: 20
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 5527a35a33fe1594f994385f7d0884df, type: 2}
+    Value: 5
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
+    Value: 5
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: 1fad4ecd2798ed84cae272f475d81a63, type: 2}
+    Value: 5
+    isInherited: 1

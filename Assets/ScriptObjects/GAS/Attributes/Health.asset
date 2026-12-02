@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b16dedbd70855945b325fe261e7d541, type: 3}
+  m_Name: Health
+  m_EditorClassIdentifier: 
+  <description>k__BackingField: "\u751F\u547D\u503C\u5C0F\u4E8E\u7B49\u4E8E0\u65F6\uFF0C\u89D2\u8272\u6B7B\u4EA1\uFF0C\u751F\u547D\u503C\u4E0D\u5F97\u5927\u4E8E\u751F\u547D\u503C\u4E0A\u9650"
+  <initialValueCalculator>k__BackingField:
+    rid: 8102698155517673472
+  <currentValueCalculator>k__BackingField:
+    rid: 8102698155517673473
+  references:
+    version: 2
+    RefIds:
+    - rid: 8102698155517673472
+      type: {class: InitialAttributeValueCalculator, ns: SBR.GAS.AttributeSystem, asm: SBR.GAS}
+      data: 
+    - rid: 8102698155517673473
+      type: {class: CurrentAttributeValueCalculator, ns: SBR.GAS.AttributeSystem, asm: SBR.GAS}
+      data: 

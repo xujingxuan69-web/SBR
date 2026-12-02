@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b16dedbd70855945b325fe261e7d541, type: 3}
+  m_Name: HealthRegen
+  m_EditorClassIdentifier: 
+  <description>k__BackingField: "\u5B58\u5728\u521D\u59CB\u503C\uFF0C\u5F53\u524D\u751F\u547D\u503C\u4F4E\u4E8E\u56FA\u5B9A\u767E\u5206\u6BD4(\u598220%)\u65F6\uFF0C\u5C06\u989D\u5916\u56DE\u590D\u5DF2\u635F\u751F\u547D\u503C\u7684\u767E\u5206\u6BD4\r\n[\u53EF\u80FD\u4F1A\u52A0\u5165\u53D7\u5230\u653B\u51FB\u76842s\u5185\u751F\u547D\u56DE\u590D\u6682\u505C\u7684\u673A\u5236\uFF0C\u8FD9\u662F\u4E3A\u56DE\u65CB\u63D0\u4F9B\u7684\u7279\u6B8A\u673A\u5236]"
+  <initialValueCalculator>k__BackingField:
+    rid: 8102698155517673472
+  <currentValueCalculator>k__BackingField:
+    rid: 8102698155517673473
+  references:
+    version: 2
+    RefIds:
+    - rid: 8102698155517673472
+      type: {class: InitialAttributeValueCalculator, ns: SBR.GAS.AttributeSystem, asm: SBR.GAS}
+      data: 
+    - rid: 8102698155517673473
+      type: {class: CurrentAttributeValueCalculator, ns: SBR.GAS.AttributeSystem, asm: SBR.GAS}
+      data: 
