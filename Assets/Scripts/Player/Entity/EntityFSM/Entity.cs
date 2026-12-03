@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using KinematicCharacterController;
+using SBR.GAS.AttributeSystem.Components;
 
 public class Entity : MonoBehaviour, ICharacterController
 {
@@ -9,6 +10,8 @@ public class Entity : MonoBehaviour, ICharacterController
     [field: Header("Component")]
     [field: SerializeField] public Animator anim { get; private set; }
     [field: SerializeField] public KinematicCharacterMotor kcc { get; private set; }
+    [field: SerializeField] public AttributeSystemBehaviour attributeSystem { get; private set;  }
+
 
     [field: Header("Movement Info")]
     [field: SerializeField] public float maxForwardSpeed { get; protected set; } = 12f;

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b16dedbd70855945b325fe261e7d541, type: 3}
+  m_Name: JumpForce
+  m_EditorClassIdentifier: 
+  <description>k__BackingField: "\u5B58\u5728\u521D\u59CB\u503C\uFF0C\u53EF\u80FD\u53D7\u80FD\u529B\u6548\u679C\u5F71\u54CD\uFF0C\u53D7\u73AF\u5883\u6548\u679C\u5F71\u54CD\r\n\u9664\u8DD1\u8005\u5916\u7684\u6240\u6709\u89D2\u8272\u7684\u8DF3\u8DC3\u529B\u7684\u521D\u59CB\u503C\u76F8\u540C\r\n\u8DF3\u8DC3\u529B\u8868\u793A\u7684\u662F\u6700\u5927\u8DF3\u8DC3\u521D\u59CB\u901F\u5EA6\uFF0C\u5B9E\u9645\u73A9\u5BB6\u7684\u8DF3\u8DC3\u9AD8\u5EA6\u53D7\u901F\u5EA6\u5F71\u54CD\uFF0C\u901F\u5EA6\u8D8A\u9AD8\uFF0C\u8D8A\u63A5\u8FD1\u6700\u5927\u8DF3\u8DC3\u521D\u59CB\u901F\u5EA6\uFF0C\u5B58\u5728\u6700\u4F4E\u8DF3\u8DC3\u529B\uFF0C\u5373\u901F\u5EA6\u4E3A0\u65F6\u7684\u8DF3\u8DC3\u521D\u59CB\u901F\u5EA6"
+  <initialValueCalculator>k__BackingField:
+    rid: 8102698155517673472
+  <currentValueCalculator>k__BackingField:
+    rid: 8102698155517673473
+  references:
+    version: 2
+    RefIds:
+    - rid: 8102698155517673472
+      type: {class: InitialAttributeValueCalculator, ns: SBR.GAS.AttributeSystem, asm: SBR.GAS}
+      data: 
+    - rid: 8102698155517673473
+      type: {class: CurrentAttributeValueCalculator, ns: SBR.GAS.AttributeSystem, asm: SBR.GAS}
+      data: 

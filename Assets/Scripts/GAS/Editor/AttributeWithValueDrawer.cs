@@ -205,7 +205,8 @@ namespace SBR.GAS.AttributeSystem.ScriptableObjects
             object selector = ObjectSelectorInstance.GetValue(null);
             ShowObjectSelectorMethod.Invoke(selector, new object[]
             {
-                typeof(AttributeSO), attributeProperty, false, allowedInstanceIDs, null, null
+                typeof(AttributeSO), attributeProperty, false, allowedInstanceIDs, null,
+                new Action<UnityEngine.Object>(selected => ApplyPickerSelection(element, attributeProperty, selected))
             });
 
             activeAllowedInstanceIDSet = new HashSet<int>(allowedInstanceIDs);
@@ -214,6 +215,17 @@ namespace SBR.GAS.AttributeSystem.ScriptableObjects
             EditorApplication.update -= RefreshObjectSelectorList;
             EditorApplication.update += RefreshObjectSelectorList;
             RefreshObjectSelectorList();
+        }
+
+        private static void ApplyPickerSelection(
+            SerializedProperty element, SerializedProperty attributeProperty, UnityEngine.Object selected)
+        {
+            var selectedAttribute = selected as AttributeSO;
+            if (selectedAttribute != null && IsUsedBySibling(element, selectedAttribute))
+                return;
+
+            attributeProperty.objectReferenceValue = selectedAttribute;
+            attributeProperty.serializedObject.ApplyModifiedProperties();
         }
 
         private static void RefreshObjectSelectorList()

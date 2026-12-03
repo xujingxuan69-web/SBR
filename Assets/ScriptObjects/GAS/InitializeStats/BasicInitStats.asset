@@ -39,6 +39,9 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
     Value: 5
     isInherited: 0
+  - Attribute: {fileID: 0}
+    Value: 0
+    isInherited: 0
   <Stats>k__BackingField:
   - Attribute: {fileID: 11400000, guid: f87805f9db931fe4da814d538707f4b2, type: 2}
     Value: 100
@@ -63,4 +66,7 @@ MonoBehaviour:
     isInherited: 0
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
     Value: 5
+    isInherited: 0
+  - Attribute: {fileID: 11400000, guid: 1894a2fd5a26aa443b5e197bd97c8915, type: 2}
+    Value: 0
     isInherited: 0
