@@ -27,6 +27,6 @@ namespace SBR.GAS.AttributeSystem.Components
     {
         [SerializeField]
         private InitializeStatsSO _initializeStats;
-        public AttributeWithValue[] Stats => _initializeStats.Stats;
+        public AttributeWithValue[] Stats => _initializeStats != null ? _initializeStats.Stats : null;
     }
 }

@@ -57,7 +57,8 @@ public class HorseTailController : MonoBehaviour
         if (player == null || tailBones == null || tailBones.Length == 0) return;
 
         float speed = Mathf.Abs(player.horizontalSpeed);
-        float speedRatio = Mathf.Clamp01(speed / player.maxForwardSpeed);
+        float speedRatio = Mathf.Clamp01(speed / 
+            player.GetAttributeValue(player.attributeSystem.SpeedForwardMaxLimit));
 
         // 平方映射，让低速时几乎不抖动
         float speedRatioSquared = speedRatio * speedRatio;

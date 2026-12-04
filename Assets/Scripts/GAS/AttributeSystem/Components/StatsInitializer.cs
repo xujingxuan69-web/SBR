@@ -5,6 +5,7 @@ namespace SBR.GAS.AttributeSystem.Components
     public class StatsInitializer : MonoBehaviour
     {
         [SerializeField] private AttributeSystemBehaviour _attributeSystem;
+        public AttributeSystemBehaviour AttributeSystem => _attributeSystem;
         [SerializeField] private bool _initOnStart = false;
         [SerializeReference, SubclassSelector] private IStatsProvider _statsProvider;
 
@@ -20,10 +21,23 @@ namespace SBR.GAS.AttributeSystem.Components
         }
 
         public void InitStats()
-        {   //为AttributeSystemBehaviour提供初始化的中转与执行
+        {
+            if (_attributeSystem == null || _statsProvider == null || _statsProvider.Stats == null)
+            {
+                Debug.LogError("StatsInitializer requires an AttributeSystemBehaviour and a valid StatsProvider.", this);
+                return;
+            }
 
+            _attributeSystem.ResetGeneratedAttributeBindings();
             foreach (var stat in _statsProvider.Stats)
             {
+                if (stat.Attribute == null)
+                {
+                    Debug.LogError("StatsProvider contains an entry with no AttributeSO.", this);
+                    continue;
+                }
+
+                _attributeSystem.BindGeneratedAttribute(stat.Attribute);
                 _attributeSystem.AddAttribute(stat.Attribute);
                 _attributeSystem.SetAttributeBaseValue(stat.Attribute, stat.Value);
             }

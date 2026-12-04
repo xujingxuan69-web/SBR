@@ -83,24 +83,17 @@ public class Horse : Entity
 
     public override void SetJumpToVerticalSpeed()
     {
-        float verticalSpeedRate = Mathf.Clamp(horizontalSpeed / maxForwardSpeed, minJumpForceRate, 1);
-        verticalSpeed = jumpForce * verticalSpeedRate;
+        float verticalSpeedRate = Mathf.Clamp(horizontalSpeed / GetAttributeValue(attributeSystem.SpeedForwardMaxLimit), minJumpForceRate, 1);
+        verticalSpeed = GetAttributeValue(attributeSystem.JumpForce) * verticalSpeedRate;
         jumpVelocityPending = true;
     }
 
     public override void ChangeHorizontalSpeedBy(float _acc)
     {
-        _acc *= Time.fixedDeltaTime;
-
-        if (IsObstacleInFront() && horizontalSpeed >= maxObstacleInFrontSpeed)
-        {
-            float backAcc = backwardAcceleration * Time.fixedDeltaTime;
-            _acc = (horizontalSpeed > maxObstacleInFrontSpeed + _acc) ? 
-                Mathf.Min(_acc, -backAcc) : maxObstacleInFrontSpeed - horizontalSpeed;
-        }
-
-        horizontalSpeed += _acc;
-        horizontalSpeed = Mathf.Clamp(horizontalSpeed, -maxBackwardSpeed, maxForwardSpeed);
+        horizontalSpeed += _acc * Time.fixedDeltaTime;
+        horizontalSpeed = Mathf.Clamp(horizontalSpeed,
+            -GetAttributeValue(attributeSystem.SpeedBackwardMaxLimit), 
+            GetAttributeValue(attributeSystem.SpeedForwardMaxLimit));
     }
 
     public void SetTurnInput(float _turnInput) => turnInput = Mathf.Clamp(_turnInput, -1f, 1f);
@@ -151,7 +144,7 @@ public class Horse : Entity
 
     private void UpdateTurnRotation(ref Quaternion currentRotation, float deltaTime)
     {
-        float speedRatio = Mathf.Clamp01(Mathf.Abs(horizontalSpeed) / maxForwardSpeed);
+        float speedRatio = Mathf.Clamp01(Mathf.Abs(horizontalSpeed) / GetAttributeValue(attributeSystem.SpeedForwardMaxLimit));
         float turnSpeed = IsStableGrounded ? Mathf.Lerp(minTurnSpeed, maxTurnSpeed, speedRatio) : minTurnSpeed * 0.5f;
 
         float turnDirection = turnInput * (horizontalSpeed < -0.1f ? -1 : 1); //后退需要反转旋转方向

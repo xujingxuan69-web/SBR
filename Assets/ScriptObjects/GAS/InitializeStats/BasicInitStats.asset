@@ -24,9 +24,6 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: c0e2ca915a17c324fbd7cc096970a197, type: 2}
     Value: 5
     isInherited: 0
-  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
-    Value: 0
-    isInherited: 0
   - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
     Value: 20
     isInherited: 0
@@ -39,8 +36,11 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
     Value: 5
     isInherited: 0
-  - Attribute: {fileID: 0}
-    Value: 0
+  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
+    Value: 4
+    isInherited: 0
+  - Attribute: {fileID: 11400000, guid: 1894a2fd5a26aa443b5e197bd97c8915, type: 2}
+    Value: 12
     isInherited: 0
   <Stats>k__BackingField:
   - Attribute: {fileID: 11400000, guid: f87805f9db931fe4da814d538707f4b2, type: 2}
@@ -52,9 +52,6 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: c0e2ca915a17c324fbd7cc096970a197, type: 2}
     Value: 5
     isInherited: 0
-  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
-    Value: 0
-    isInherited: 0
   - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
     Value: 20
     isInherited: 0
@@ -67,6 +64,9 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
     Value: 5
     isInherited: 0
+  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
+    Value: 4
+    isInherited: 0
   - Attribute: {fileID: 11400000, guid: 1894a2fd5a26aa443b5e197bd97c8915, type: 2}
-    Value: 0
+    Value: 12
     isInherited: 0

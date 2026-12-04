@@ -4,7 +4,8 @@ using SBR.GAS.AttributeSystem.ScriptableObjects;
 
 namespace SBR.GAS.AttributeSystem.Components
 {
-    public class AttributeSystemBehaviour : MonoBehaviour
+    [DisallowMultipleComponent]
+    public partial class AttributeSystemBehaviour : MonoBehaviour
     {
         public delegate void PreAttributeChangeDelegate(AttributeSO attribute, AttributeValue newValue);
         //delegate-声明固定回调方法格式(参数、返回类型)的委托，该委托只能订阅该固定格式的方法
@@ -22,7 +23,7 @@ namespace SBR.GAS.AttributeSystem.Components
         [SerializeField, Tooltip("在此处添加属性变化前后调用的默认事件")]
         private List<AttributesEventBase> _attributeEvents = new();
 
-        [SerializeField, Tooltip("在此处添加默认属性")]
+        [SerializeField, Tooltip("此处是StatsProvider提供的默认属性")]
         private List<AttributeSO> _attributes = new();
         public List<AttributeSO> Attributes => _attributes;
 
@@ -32,6 +33,11 @@ namespace SBR.GAS.AttributeSystem.Components
 
 
         private readonly Dictionary<AttributeSO, int> _attributeIndexCache = new();
+
+        internal void BindGeneratedAttribute(AttributeSO attribute) => BindGeneratedAttributeAccessor(attribute);
+        internal void ResetGeneratedAttributeBindings() => ClearGeneratedAttributeAccessors();
+        partial void BindGeneratedAttributeAccessor(AttributeSO attribute);
+        partial void ClearGeneratedAttributeAccessors();
 
         private bool _isCacheDirty = true;  //表示索引是否可能过期
 

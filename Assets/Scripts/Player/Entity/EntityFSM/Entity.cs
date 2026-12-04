@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using KinematicCharacterController;
 using SBR.GAS.AttributeSystem.Components;
+using SBR.GAS.AttributeSystem.ScriptableObjects;
 
 public class Entity : MonoBehaviour, ICharacterController
 {
@@ -12,20 +13,9 @@ public class Entity : MonoBehaviour, ICharacterController
     [field: SerializeField] public KinematicCharacterMotor kcc { get; private set; }
     [field: SerializeField] public AttributeSystemBehaviour attributeSystem { get; private set;  }
 
-
     [field: Header("Movement Info")]
-    [field: SerializeField] public float maxForwardSpeed { get; protected set; } = 12f;
-    [field: SerializeField] public float maxBackwardSpeed { get; protected set; } = 2f;
-    [field: SerializeField] public float maxObstacleInFrontSpeed { get; protected set; } = 3f;
-    [field: SerializeField] public float forwardAcceleration { get; protected set; } = 3f;
-    [field: SerializeField] public float backwardAcceleration { get; protected set; } = 3f;
-    [field: SerializeField] public float deceleration { get; protected set; } = 6f;
     [field: SerializeField] public float horizontalSpeed { get; protected set; } = 0f;
     [field: SerializeField] public float verticalSpeed { get; protected set; } = 0f;
-
-
-    [Header("Jump Info")]
-    [SerializeField] protected float jumpForce = 12f;
 
     [field: Header("Collider Detection")]
     [field: SerializeField] public bool isStableGrounded { get; protected set; }
@@ -40,6 +30,12 @@ public class Entity : MonoBehaviour, ICharacterController
     public bool IsUnstableGrounded => isUnstableGrounded;
     #endregion
 
+    private void OnValidate()
+    {
+        if (attributeSystem == null)
+            Debug.LogError("Entity requires an AttributeSystemBehaviour reference.", this);
+    }
+
     protected virtual void Awake()
     {
     }
@@ -53,16 +49,26 @@ public class Entity : MonoBehaviour, ICharacterController
     {
     }
 
+    public virtual float GetAttributeValue(AttributeSO attribute)
+    {
+        return attributeSystem.TryGetAttributeValue(attribute, out var value)
+        ? value.CurrentValue : 0f;
+    }
+
     #region HorizontalSpeed
     public virtual void SetHorizontalSpeedAs(float _speed)
     {
-        horizontalSpeed = Mathf.Clamp(_speed, -maxBackwardSpeed, maxForwardSpeed);
+        horizontalSpeed = Mathf.Clamp(_speed, 
+            -GetAttributeValue(attributeSystem.SpeedBackwardMaxLimit),
+            GetAttributeValue(attributeSystem.SpeedForwardMaxLimit));
     }
 
     public virtual void ChangeHorizontalSpeedBy(float _acc)
     {
         horizontalSpeed += _acc * Time.fixedDeltaTime;
-        horizontalSpeed = Mathf.Clamp(horizontalSpeed, -maxBackwardSpeed, maxForwardSpeed);
+        horizontalSpeed = Mathf.Clamp(horizontalSpeed, 
+            -GetAttributeValue(attributeSystem.SpeedBackwardMaxLimit),
+            GetAttributeValue(attributeSystem.SpeedForwardMaxLimit));
     }
     #endregion
     #region VerticalSpeed
@@ -78,7 +84,7 @@ public class Entity : MonoBehaviour, ICharacterController
 
     public virtual void SetJumpToVerticalSpeed()
     {
-        verticalSpeed = jumpForce;
+        verticalSpeed = GetAttributeValue(attributeSystem.JumpForce);
     }
 
     public virtual void AddVerticalSpeed(float _verticalSpeed)
