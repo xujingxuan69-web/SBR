@@ -4,6 +4,7 @@ using UnityEngine;
 public sealed class HorseGroundFootIK : MonoBehaviour
 {
     [SerializeField] private HorseFootPoseReader[] feet = new HorseFootPoseReader[4];
+    [SerializeField] private Vector3[] ikTargetOffsets = new Vector3[4];
     [SerializeField] private LayerMask groundMask = 1;
     [SerializeField, Min(0.01f)] private float rayStartHeight = 0.5f;
     [SerializeField, Min(0.01f)] private float rayLength = 1.5f;
@@ -22,7 +23,8 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     private float nextDiagnosticTime;
     private float nextTargetDiagnosticTime;
 
-    private void LateUpdate()
+    // The horse Animator uses AnimatePhysics, so feed the target before the rig evaluates.
+    private void FixedUpdate()
     {
         if (feet == null) return;
 
@@ -56,24 +58,34 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                 groundDecision = groundDistance <= maxGroundDistance ? "apply" : "too-far";
             }
 
+            Vector3 targetPosition;
+            Quaternion targetRotation;
             if (hitGround && groundDistance <= maxGroundDistance)
             {
-                foot.IKTarget.position = Vector3.Lerp(fallback, targetAtGround, weight);
+                targetPosition = Vector3.Lerp(fallback, targetAtGround, weight);
                 Quaternion groundRotation = Quaternion.FromToRotation(transform.up, hit.normal)
                                             * foot.Leg3Transform.rotation;
-                foot.IKTarget.rotation = Quaternion.Slerp(foot.Leg3Transform.rotation, groundRotation, weight);
+                targetRotation = Quaternion.Slerp(foot.Leg3Transform.rotation, groundRotation, weight);
             }
             else
             {
-                foot.IKTarget.position = fallback;
-                foot.IKTarget.rotation = foot.Leg3Transform.rotation;
+                targetPosition = fallback;
+                targetRotation = foot.Leg3Transform.rotation;
             }
+
+            Vector3 targetOffset = ikTargetOffsets != null && i < ikTargetOffsets.Length
+                ? transform.TransformVector(ikTargetOffsets[i])
+                : Vector3.zero;
+            Vector3 finalTargetPosition = targetPosition + targetOffset;
+            foot.SetGroundIKTargetPosition(finalTargetPosition);
+            foot.IKTarget.rotation = targetRotation;
 
             if (i == 0 && debugOnFootIKTarget && Time.unscaledTime >= nextTargetDiagnosticTime)
             {
                 nextTargetDiagnosticTime = Time.unscaledTime + 0.5f;
                 Debug.Log($"[HorseGroundFootIK Target:{name}] foot={foot.name}, sample={fallback:F3}, " +
-                          $"jobTarget={foot.AnimationJobIKTargetPosition:F3}, target={foot.IKTarget.position:F3}, " +
+                          $"offset={targetOffset:F3}, jobTarget={foot.AnimationJobIKTargetPosition:F3}, " +
+                          $"target={finalTargetPosition:F3}, " +
                           $"hit={hitGround}, decision={groundDecision}", this);
             }
 
@@ -81,7 +93,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                           $"rayOrigin={origin:F3}, rayDir={-transform.up:F3}, hit={hitGround}, " +
                           $"hitPoint={(hitGround ? hit.point.ToString("F3") : "n/a")}, " +
                           $"distance={groundDistance:F3}, threshold={maxGroundDistance:F3}, " +
-                          $"decision={groundDecision}, target={foot.IKTarget.position:F3}, " +
+                          $"decision={groundDecision}, offset={targetOffset:F3}, target={finalTargetPosition:F3}, " +
                           $"groundTarget={targetAtGround:F3}, weight={weight:F2}, mask={groundMask.value}");
         }
     }
@@ -93,7 +105,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         Debug.Log($"[HorseGroundFootIK:{name}] enabled={enabled}, active={gameObject.activeInHierarchy}, {message}", this);
     }
 
-    private void OnDrawGizmosSelected()
+    private void OnDrawGizmos()
     {
         if (!gizmosOnFootIK || feet == null) return;
 

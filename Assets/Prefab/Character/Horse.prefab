@@ -1460,6 +1460,11 @@ MonoBehaviour:
   - {fileID: 2034591087874662836}
   - {fileID: 904907449889614768}
   - {fileID: 2448973234672304674}
+  ikTargetOffsets:
+  - {x: 0, y: 0, z: 0}
+  - {x: 0, y: 0, z: 0}
+  - {x: 0, y: 0, z: 0}
+  - {x: 0, y: 0, z: 0}
   groundMask:
     serializedVersion: 2
     m_Bits: 327680

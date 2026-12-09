@@ -46977,6 +46977,22 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: -0.76448566
       objectReference: {fileID: 0}
+    - target: {fileID: 8404936483162223579, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: rayLength
+      value: 0.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 8404936483162223579, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: rayStartHeight
+      value: 0.1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8404936483162223579, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: groundMask.m_Bits
+      value: 4294967295
+      objectReference: {fileID: 0}
+    - target: {fileID: 8404936483162223579, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: ikTargetOffsets.Array.size
+      value: 4
+      objectReference: {fileID: 0}
     - target: {fileID: 8671748634540136930, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: -0.74778825

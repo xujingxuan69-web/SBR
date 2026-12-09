@@ -59,8 +59,8 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         if (ikTarget.IsValid(stream))
         {
             float weight = jobWeight.Get(stream);
-            Vector3 targetPosition = ikTarget.GetPosition(stream);
-            ikTarget.SetPosition(stream, Vector3.Lerp(targetPosition, positions[0], weight));
+            Vector3 animatedTargetPosition = Vector3.Lerp(ikTarget.GetPosition(stream), positions[0], weight);
+            ikTarget.SetPosition(stream, Vector3.Lerp(animatedTargetPosition, positions[2], weight));
             positions[2] = ikTarget.GetPosition(stream);
         }
 
@@ -125,8 +125,6 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
     private NativeArray<Vector3> output;
     private NativeArray<HorseFootPoseDebugSnapshot> debugSnapshots;
     private NativeArray<int> processCallCount;
-    private readonly Vector3[] sampledPositions = new Vector3[2];
-    private bool hasSampledPose;
     private float nextSampleDiagnosticTime;
     private float nextPoseDiagnosticTime;
     private HorseGroundFootIK debugController;
@@ -138,9 +136,9 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
     public Transform Leg3Transform => data.Leg3;
     public Transform FootTransform => data.Foot;
     public Transform IKTarget => data.IKTarget;
-    public bool HasSampledPose => hasSampledPose;
-    public Vector3 SampledLeg3Position => sampledPositions[0];
-    public Vector3 SampledFootPosition => sampledPositions[1];
+    public bool HasSampledPose => processCallCount.IsCreated && processCallCount[0] > 0;
+    public Vector3 SampledLeg3Position => HasSampledPose ? output[0] : data.Leg3.position;
+    public Vector3 SampledFootPosition => HasSampledPose ? output[1] : data.Foot.position;
     public Vector3 AnimationJobIKTargetPosition => output.IsCreated ? output[2] : Vector3.zero;
 
     private HorseGroundFootIK DebugController
@@ -166,6 +164,16 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
             debugSnapshots = new NativeArray<HorseFootPoseDebugSnapshot>(4, Allocator.Persistent);
         if (!processCallCount.IsCreated)
             processCallCount = new NativeArray<int>(1, Allocator.Persistent);
+
+        output[2] = data.IKTarget.position;
+    }
+
+    internal void SetGroundIKTargetPosition(Vector3 position)
+    {
+        if (!output.IsCreated)
+            return;
+
+        output[2] = position;
     }
 
     private void OnEnable()
@@ -180,18 +188,11 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
 
     private void LateUpdate()
     {
-        if (output.IsCreated)
-        {
-            sampledPositions[0] = output[0];
-            sampledPositions[1] = output[1];
-            hasSampledPose = true;
-        }
-
         if (DebugOnPoseReader && Time.unscaledTime >= nextSampleDiagnosticTime)
         {
             nextSampleDiagnosticTime = Time.unscaledTime + 1f;
             Debug.Log($"[HorseFootPoseReader:{name}#{GetInstanceID()}] samples: " +
-                      $"leg3={sampledPositions[0]:F3}, foot={sampledPositions[1]:F3}, " +
+                      $"leg3={SampledLeg3Position:F3}, foot={SampledFootPosition:F3}, " +
                       $"ikTarget={(output.IsCreated ? output[2].ToString("F3") : "not initialized")}", this);
         }
 
@@ -249,8 +250,12 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
         if (!GizmosOnPoseReader) return;
 
         Gizmos.color = Color.cyan;
-        Gizmos.DrawSphere(Application.isPlaying ? sampledPositions[0] : data.Leg3 ? data.Leg3.position : Vector3.zero, 0.035f);
+        Gizmos.DrawSphere(Application.isPlaying && HasSampledPose
+            ? SampledLeg3Position
+            : data.Leg3 ? data.Leg3.position : Vector3.zero, 0.035f);
         Gizmos.color = Color.magenta;
-        Gizmos.DrawSphere(Application.isPlaying ? sampledPositions[1] : data.Foot ? data.Foot.position : Vector3.zero, 0.035f);
+        Gizmos.DrawSphere(Application.isPlaying && HasSampledPose
+            ? SampledFootPosition
+            : data.Foot ? data.Foot.position : Vector3.zero, 0.035f);
     }
 }
