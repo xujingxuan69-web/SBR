@@ -31,7 +31,6 @@ public class Horse : Entity
     private Vector3 steepSlopeUphillDirection;
     private float lastSteepSlopeContactTime = float.NegativeInfinity;
     private float lastGroundContactTime = float.NegativeInfinity;
-    private Quaternion bodyRotation;
 
     private Collider[] obstacleHitBuffer = new Collider[10];
 
@@ -61,7 +60,6 @@ public class Horse : Entity
     protected override void Awake()
     {
         base.Awake();
-        bodyRotation = transform.rotation;
         stateMachine = new EntityStateMachine<Horse>();
 
         groundedState = new HorseGroundedState(this, stateMachine, "Grounded");
@@ -98,7 +96,6 @@ public class Horse : Entity
 
     public void SetTurnInput(float _turnInput) => turnInput = Mathf.Clamp(_turnInput, -1f, 1f);
 
-    public void SetBodyRotation(Quaternion rotation) => bodyRotation = rotation;
 
     public override void PostGroundingUpdate(float deltaTime)
     {
@@ -277,7 +274,7 @@ public class Horse : Entity
         }
     }
     public Collider[] GetObstacleHitBuffer() => obstacleHitBuffer;
-    public Vector3 GetObstacleDetectCenter() => transform.position + bodyRotation * obstacleCheckSphereOffset;
+    public Vector3 GetObstacleDetectCenter() => transform.position + transform.rotation * obstacleCheckSphereOffset;
     #endregion
 
     protected override void OnDrawGizmos()

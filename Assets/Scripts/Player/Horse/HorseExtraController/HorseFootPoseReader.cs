@@ -42,9 +42,11 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
     public TransformStreamHandle leg3;
     public TransformStreamHandle foot;
     public TransformStreamHandle ikTarget;
+    public TransformStreamHandle animatorRoot;
     public NativeArray<Vector3> positions;
     public NativeArray<HorseFootPoseDebugSnapshot> debugSnapshots;
     public NativeArray<int> processCallCount;
+    public NativeArray<float> poseElapsedTime;
     public FloatProperty jobWeight { get; set; }
 
     public void ProcessRootMotion(AnimationStream stream) { }
@@ -52,14 +54,29 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
     public void ProcessAnimation(AnimationStream stream)
     {
         processCallCount[0]++;
+        processCallCount[2] = processCallCount[1];
+        poseElapsedTime[0] += stream.deltaTime;
 
-        positions[0] = leg3.GetPosition(stream);
-        positions[1] = foot.GetPosition(stream);
+        Vector3 leg3WorldPosition = leg3.GetPosition(stream);
+        Vector3 footWorldPosition = foot.GetPosition(stream);
+        if (animatorRoot.IsValid(stream))
+        {
+            Vector3 rootPosition = animatorRoot.GetPosition(stream);
+            Quaternion inverseRootRotation = Quaternion.Inverse(animatorRoot.GetRotation(stream));
+            Vector3 rootScale = animatorRoot.GetLocalScale(stream);
+            positions[0] = DivideVector3(inverseRootRotation * (leg3WorldPosition - rootPosition), rootScale);
+            positions[1] = DivideVector3(inverseRootRotation * (footWorldPosition - rootPosition), rootScale);
+        }
+        else
+        {
+            positions[0] = leg3WorldPosition;
+            positions[1] = footWorldPosition;
+        }
 
         if (ikTarget.IsValid(stream))
         {
             float weight = jobWeight.Get(stream);
-            Vector3 animatedTargetPosition = Vector3.Lerp(ikTarget.GetPosition(stream), positions[0], weight);
+            Vector3 animatedTargetPosition = Vector3.Lerp(ikTarget.GetPosition(stream), leg3WorldPosition, weight);
             ikTarget.SetPosition(stream, Vector3.Lerp(animatedTargetPosition, positions[2], weight));
             positions[2] = ikTarget.GetPosition(stream);
         }
@@ -68,6 +85,14 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         debugSnapshots[1] = ReadAnimatedPose(stream, leg2);
         debugSnapshots[2] = ReadAnimatedPose(stream, leg3);
         debugSnapshots[3] = ReadAnimatedPose(stream, foot);
+    }
+
+    private static Vector3 DivideVector3(Vector3 value, Vector3 divisor)
+    {
+        return new Vector3(
+            divisor.x != 0f ? value.x / divisor.x : value.x,
+            divisor.y != 0f ? value.y / divisor.y : value.y,
+            divisor.z != 0f ? value.z / divisor.z : value.z);
     }
 
     private static HorseFootPoseDebugSnapshot ReadAnimatedPose(AnimationStream stream, TransformStreamHandle bone)
@@ -102,9 +127,11 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
             leg3 = animator.BindStreamTransform(data.Leg3),
             foot = animator.BindStreamTransform(data.Foot),
             ikTarget = animator.BindStreamTransform(data.IKTarget),
+            animatorRoot = animator.BindStreamTransform(animator.transform),
             positions = reader.Output,
             debugSnapshots = reader.DebugSnapshots,
-            processCallCount = reader.ProcessCallCount
+            processCallCount = reader.ProcessCallCount,
+            poseElapsedTime = reader.PoseElapsedTime
         };
     }
 
@@ -116,6 +143,8 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
             job.debugSnapshots.Dispose();
         if (job.processCallCount.IsCreated)
             job.processCallCount.Dispose();
+        if (job.poseElapsedTime.IsCreated)
+            job.poseElapsedTime.Dispose();
     }
 }
 
@@ -125,20 +154,56 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
     private NativeArray<Vector3> output;
     private NativeArray<HorseFootPoseDebugSnapshot> debugSnapshots;
     private NativeArray<int> processCallCount;
+    private NativeArray<float> poseElapsedTime;
     private float nextSampleDiagnosticTime;
     private float nextPoseDiagnosticTime;
+    private float nextTargetTimingDiagnosticTime;
+    private int targetWriteFrame = -1;
     private HorseGroundFootIK debugController;
+    private TwoBoneIKConstraint ikConstraint;
+    private Transform animationRoot;
 
     internal NativeArray<Vector3> Output => output;
     internal NativeArray<HorseFootPoseDebugSnapshot> DebugSnapshots => debugSnapshots;
     internal NativeArray<int> ProcessCallCount => processCallCount;
+    internal NativeArray<float> PoseElapsedTime => poseElapsedTime;
 
     public Transform Leg3Transform => data.Leg3;
+    public Transform Leg1Transform => data.Leg1;
+    public Transform Leg2Transform => data.Leg2;
     public Transform FootTransform => data.Foot;
     public Transform IKTarget => data.IKTarget;
+    internal Transform AnimationRoot
+    {
+        get
+        {
+            if (!animationRoot)
+            {
+                Animator animator = GetComponentInParent<Animator>();
+                if (animator)
+                    animationRoot = animator.transform;
+            }
+            return animationRoot;
+        }
+    }
+    public TwoBoneIKConstraint IKConstraint
+    {
+        get
+        {
+            if (!ikConstraint && data.IKTarget)
+                ikConstraint = data.IKTarget.GetComponent<TwoBoneIKConstraint>();
+            return ikConstraint;
+        }
+    }
     public bool HasSampledPose => processCallCount.IsCreated && processCallCount[0] > 0;
-    public Vector3 SampledLeg3Position => HasSampledPose ? output[0] : data.Leg3.position;
-    public Vector3 SampledFootPosition => HasSampledPose ? output[1] : data.Foot.position;
+    public int SampledPoseVersion => HasSampledPose ? processCallCount[0] : -1;
+    public float SampledPoseTime => poseElapsedTime.IsCreated ? poseElapsedTime[0] : 0f;
+    public Vector3 SampledLeg3Position => HasSampledPose
+        ? (AnimationRoot ? AnimationRoot.TransformPoint(output[0]) : output[0])
+        : data.Leg3.position;
+    public Vector3 SampledFootPosition => HasSampledPose
+        ? (AnimationRoot ? AnimationRoot.TransformPoint(output[1]) : output[1])
+        : data.Foot.position;
     public Vector3 AnimationJobIKTargetPosition => output.IsCreated ? output[2] : Vector3.zero;
 
     private HorseGroundFootIK DebugController
@@ -152,6 +217,7 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
     }
 
     private bool DebugOnPoseReader => DebugController && DebugController.DebugOnPoseReader;
+    private bool DebugOnFootIKTarget => DebugController && DebugController.DebugOnFootIKTarget;
     private bool GizmosOnPoseReader => DebugController && DebugController.GizmosOnPoseReader;
 
     internal void InitializeOutput()
@@ -162,8 +228,15 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
             output = new NativeArray<Vector3>(3, Allocator.Persistent);
         if (!debugSnapshots.IsCreated)
             debugSnapshots = new NativeArray<HorseFootPoseDebugSnapshot>(4, Allocator.Persistent);
+        if (processCallCount.IsCreated && processCallCount.Length != 3)
+            processCallCount.Dispose();
         if (!processCallCount.IsCreated)
-            processCallCount = new NativeArray<int>(1, Allocator.Persistent);
+            processCallCount = new NativeArray<int>(3, Allocator.Persistent);
+        if (!poseElapsedTime.IsCreated)
+        {
+            poseElapsedTime = new NativeArray<float>(1, Allocator.Persistent);
+            poseElapsedTime[0] = 0f;
+        }
 
         output[2] = data.IKTarget.position;
     }
@@ -174,6 +247,9 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
             return;
 
         output[2] = position;
+        if (processCallCount.IsCreated)
+            processCallCount[1]++;
+        targetWriteFrame = Time.frameCount;
     }
 
     private void OnEnable()
@@ -188,6 +264,24 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
 
     private void LateUpdate()
     {
+        if (DebugOnFootIKTarget && Time.unscaledTime >= nextTargetTimingDiagnosticTime)
+        {
+            nextTargetTimingDiagnosticTime = Time.unscaledTime + 0.5f;
+            int writtenVersion = processCallCount.IsCreated ? processCallCount[1] : -1;
+            int consumedVersion = processCallCount.IsCreated ? processCallCount[2] : -1;
+            int timingJobCalls = processCallCount.IsCreated ? processCallCount[0] : -1;
+            float tipError = data.Leg3 && data.IKTarget
+                ? Vector3.Distance(data.Leg3.position, data.IKTarget.position)
+                : float.NaN;
+            Debug.Log($"[HorseFootIK Timing:{name}#{GetInstanceID()}] frame={Time.frameCount}, " +
+                      $"targetWriteVersion={writtenVersion}, jobConsumedVersion={consumedVersion}, " +
+                      $"jobCalls={timingJobCalls}, targetWriteFrame={targetWriteFrame}, " +
+                      $"targetStream={(output.IsCreated ? output[2].ToString("F3") : "n/a")}, " +
+                      $"targetScene={(data.IKTarget ? data.IKTarget.position.ToString("F3") : "missing")}, " +
+                      $"leg3Scene={(data.Leg3 ? data.Leg3.position.ToString("F3") : "missing")}, " +
+                      $"tipTargetError={tipError:F4}m, {GetRigBuilderState()}", this);
+        }
+
         if (DebugOnPoseReader && Time.unscaledTime >= nextSampleDiagnosticTime)
         {
             nextSampleDiagnosticTime = Time.unscaledTime + 1f;
@@ -215,17 +309,18 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
 
     private string GetRigBuilderState()
     {
-        Rig rig = GetComponent<Rig>();
+        Rig rig = GetComponentInParent<Rig>();
         RigBuilder builder = GetComponentInParent<RigBuilder>();
         if (!rig) return "Rig=<missing>";
         if (!builder) return "RigBuilder=<missing>";
 
-        foreach (RigLayer layer in builder.layers)
+        for (int i = 0; i < builder.layers.Count; i++)
         {
+            RigLayer layer = builder.layers[i];
             if (layer.rig != rig) continue;
 
             int constraintCount = layer.constraints != null ? layer.constraints.Length : 0;
-            return $"graphValid={builder.graph.IsValid()}, layerFound=True, active={layer.active}, " +
+            return $"rig={rig.name}, graphValid={builder.graph.IsValid()}, layerFound=True, layerIndex={i}, active={layer.active}, " +
                    $"initialized={layer.isInitialized}, constraints={constraintCount}";
         }
 
