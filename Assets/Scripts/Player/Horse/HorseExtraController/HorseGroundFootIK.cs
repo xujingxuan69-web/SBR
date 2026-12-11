@@ -16,12 +16,15 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     [SerializeField, Min(0f)] private float singleRayContactDistance = 0.025f;
     [SerializeField, Min(0.01f)] private float maxGroundDistance = 0.35f;
     [SerializeField, Min(0f)] private float groundExitDistance = 0.35f;
+    [SerializeField, Min(0.01f)] private float maxStanceDrift = 0.2f;
     [SerializeField, Range(0f, 90f)] private float maxGroundSlopeAngle = 60f;
     [SerializeField] private float footHeight = 0.02f;
     [SerializeField, Range(0f, 1f)] private float weight = 1f;
     [SerializeField, Min(0f)] private float contactConfirmTime = 0.04f;
     [SerializeField, Min(0f)] private float contactLostGraceTime = 0.06f;
-    [SerializeField, Min(0f)] private float maxSeparatingSpeedForContact = 0.08f;
+    [SerializeField, Min(0f)] private float maxSeparatingSpeedForContact = 0.14f;
+    [SerializeField, Min(0f)] private float contactSpeedHysteresis = 0.08f;
+    [SerializeField, Min(0f)] private float minimumSeparationDistanceForSpeed = 0.003f;
     [SerializeField, Min(0f)] private float liftoffConfirmTime = 0.04f;
     [SerializeField, Min(0f)] private float ikBlendSpeed = 6f;
     [SerializeField, Min(0.01f)] private float maxGroundCorrectionDistance = 0.35f;
@@ -48,6 +51,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         public float liftoffTime;
         public float ikBlend;
         public bool hasSupportTarget;
+        public bool hasLiftedSinceRelease;
         public bool hasPreviousProbe;
         public Vector3 previousProbePosition;
         public int previousProbeSampleVersion;
@@ -98,6 +102,8 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     private FootRuntimeState[] footStates;
     private Vector3[] latestBodyGroundTargets;
     private bool[] latestBodyGroundTargetValid;
+    private Vector3[] latestGroundSamplePoints;
+    private bool[] latestGroundSampleValid;
     private float nextDiagnosticTime;
     private float[] nextTargetDiagnosticTimes;
 
@@ -115,6 +121,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
         EnsureFootStates();
         System.Array.Clear(latestBodyGroundTargetValid, 0, latestBodyGroundTargetValid.Length);
+        System.Array.Clear(latestGroundSampleValid, 0, latestGroundSampleValid.Length);
         bool allowGroundIK = !IsInAirState();
 
         for (int i = 0; i < feet.Length; i++)
@@ -139,6 +146,8 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         {
             latestBodyGroundTargets = new Vector3[feet.Length];
             latestBodyGroundTargetValid = new bool[feet.Length];
+            latestGroundSamplePoints = new Vector3[feet.Length];
+            latestGroundSampleValid = new bool[feet.Length];
         }
         if (nextTargetDiagnosticTimes == null || nextTargetDiagnosticTimes.Length != feet.Length)
             nextTargetDiagnosticTimes = new float[feet.Length];
@@ -176,7 +185,31 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         }
 
         if (frontCount == 0 || rearCount == 0)
-            return false;
+        {
+            frontPoints = Vector3.zero;
+            rearPoints = Vector3.zero;
+            frontCount = 0;
+            rearCount = 0;
+            for (int i = 0; i < latestGroundSampleValid.Length; i++)
+            {
+                if (!latestGroundSampleValid[i])
+                    continue;
+
+                if (i < 2)
+                {
+                    frontPoints += latestGroundSamplePoints[i];
+                    frontCount++;
+                }
+                else
+                {
+                    rearPoints += latestGroundSamplePoints[i];
+                    rearCount++;
+                }
+            }
+
+            if (frontCount == 0 || rearCount == 0)
+                return false;
+        }
 
         Vector3 up = GetCharacterUp();
         Vector3 forward = Vector3.ProjectOnPlane(GetCharacterForward(), up).normalized;
@@ -295,10 +328,15 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         float probeSampleDeltaTime = poseVersion < 0
             ? deltaTime
             : foot.SampledPoseTime - state.previousProbeSampleTime;
-        float separatingSpeed = state.hasPreviousProbe && newProbeSample && probeSampleDeltaTime > 0f &&
-                                (poseVersion < 0 || state.previousProbeSampleVersion >= 0)
-            ? Vector3.Dot((probePosition - state.previousProbePosition) / probeSampleDeltaTime, velocityNormal)
-            : 0f;
+        float separatingDistance = 0f;
+        float separatingSpeed = 0f;
+        if (state.hasPreviousProbe && newProbeSample && probeSampleDeltaTime > 0f &&
+            (poseVersion < 0 || state.previousProbeSampleVersion >= 0))
+        {
+            separatingDistance = Vector3.Dot(probePosition - state.previousProbePosition, velocityNormal);
+            if (separatingDistance > minimumSeparationDistanceForSpeed)
+                separatingSpeed = separatingDistance / probeSampleDeltaTime;
+        }
         if (newProbeSample)
         {
             state.previousProbePosition = probePosition;
@@ -313,9 +351,15 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         bool withinGroundDistance = hasGroundSample &&
                                     sample.distance >= -maxGroundDistance &&
                                     sample.distance <= maxGroundDistance;
+        latestGroundSampleValid[index] = withinGroundDistance;
+        if (withinGroundDistance)
+            latestGroundSamplePoints[index] = sample.point;
         bool withinContactDistance = hasGroundSample &&
                                      sample.distance <= Mathf.Max(singleRayContactDistance, footHeight);
-        bool separatingSpeedAllowed = separatingSpeed <= maxSeparatingSpeedForContact;
+        float separatingSpeedLimit = maxSeparatingSpeedForContact;
+        if (state.phase == FootContactPhase.ContactCandidate)
+            separatingSpeedLimit += contactSpeedHysteresis;
+        bool separatingSpeedAllowed = separatingSpeed <= separatingSpeedLimit;
         Vector3 candidateCorrection = hasGroundSample
             ? GetGroundCorrection(probePosition, sample)
             : Vector3.zero;
@@ -341,8 +385,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         Vector3 animationTargetPosition = fallback + targetOffset;
         Vector3 targetPosition = animationTargetPosition;
         Quaternion targetRotation = foot.Leg3Transform.rotation;
-        bool keepSupportTarget = state.hasSupportTarget &&
-                                 (state.phase == FootContactPhase.Stance || state.phase == FootContactPhase.Release);
+        bool keepSupportTarget = state.hasSupportTarget && state.phase == FootContactPhase.Stance;
         if (keepSupportTarget)
         {
             Vector3 supportNormal = GetSupportNormal(state);
@@ -359,18 +402,15 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             else
             {
                 state.phase = FootContactPhase.Release;
+                state.hasLiftedSinceRelease = false;
                 state.lostGroundTime = contactLostGraceTime;
             }
         }
 
         float effectiveWeight = allowGroundIK ? weight * state.ikBlend : 0f;
-        // Keep the planted target fixed while the constraint weight fades out.
-        // Blending the target toward the moving animation pose during Release makes
-        // the partially weighted IK chase the swinging leg and causes fore/aft snaps.
-        float supportTargetBlend = 1f;
-        Vector3 finalTargetPosition = keepSupportTarget
-            ? Vector3.Lerp(animationTargetPosition, targetPosition, supportTargetBlend)
-            : animationTargetPosition;
+        // During release, let the target follow the current animated pose while IK weight fades.
+        // Keeping a world-anchored target during release drags the limb behind the moving body.
+        Vector3 finalTargetPosition = keepSupportTarget ? targetPosition : animationTargetPosition;
         float targetWriteStep = state.hasPreviousTarget
             ? Vector3.Distance(state.previousTargetPosition, finalTargetPosition)
             : 0f;
@@ -408,6 +448,8 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                       $"distance={(hasGroundSample ? sample.distance : float.PositiveInfinity):F3}, " +
                       $"withinGroundDistance={withinGroundDistance}, " +
                       $"withinContactDistance={withinContactDistance}, " +
+                      $"separatingSpeedLimit={separatingSpeedLimit:F3}, " +
+                      $"separatingDistance={separatingDistance:F4}, " +
                       $"penetrationEmergency={penetrationEmergency}, " +
                       $"separatingSpeedAllowed={separatingSpeedAllowed}, " +
                       $"candidateTargetReachable={candidateTargetReachable}, " +
@@ -446,6 +488,12 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         bool candidate, bool penetrationEmergency, bool allowGroundIK, Vector3 targetOffset,
         float deltaTime)
     {
+        if (state.phase == FootContactPhase.Release && hasGroundSample &&
+            sample.distance > Mathf.Max(singleRayContactDistance, footHeight))
+        {
+            state.hasLiftedSinceRelease = true;
+        }
+
         if (!allowGroundIK)
         {
             state.phase = state.ikBlend > 0f ? FootContactPhase.Release : FootContactPhase.Swing;
@@ -500,6 +548,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                     Vector3 supportNormal = GetSupportNormal(state);
                     Vector3 supportDelta = probePosition - supportPoint;
                     float distanceToSupport = Vector3.Dot(supportDelta, supportNormal);
+                    float stanceDrift = Vector3.ProjectOnPlane(supportDelta, supportNormal).magnitude;
                     bool nearSurface = hasGroundSample &&
                                        sample.distance >= -maxGroundDistance &&
                                        sample.distance <= Mathf.Max(singleRayContactDistance, footHeight);
@@ -516,14 +565,21 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                         state.liftoffTime >= liftoffConfirmTime || !reachable)
                     {
                         state.phase = FootContactPhase.Release;
+                        state.hasLiftedSinceRelease = false;
+                    }
+                    else if (stanceDrift > maxStanceDrift)
+                    {
+                        state.phase = FootContactPhase.Release;
+                        state.hasLiftedSinceRelease = false;
                     }
                     break;
                 }
 
                 case FootContactPhase.Release:
-                    if (state.ikBlend <= 0.001f)
+                    if (state.ikBlend <= 0.001f && state.hasLiftedSinceRelease)
                     {
                         ClearSupport(ref state);
+                        state.hasLiftedSinceRelease = false;
                         if (candidate)
                         {
                             state.phase = FootContactPhase.ContactCandidate;

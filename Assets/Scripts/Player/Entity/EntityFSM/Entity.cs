@@ -30,14 +30,13 @@ public class Entity : MonoBehaviour, ICharacterController
     public bool IsUnstableGrounded => isUnstableGrounded;
     #endregion
 
-    private void OnValidate()
-    {
-        if (attributeSystem == null)
-            Debug.LogError("Entity requires an AttributeSystemBehaviour reference.", this);
-    }
-
     protected virtual void Awake()
     {
+        if (!attributeSystem)
+            attributeSystem = GetComponent<AttributeSystemBehaviour>();
+
+        if (!attributeSystem)
+            Debug.LogError("Entity requires an AttributeSystemBehaviour reference.", this);
     }
 
     protected virtual void Start()

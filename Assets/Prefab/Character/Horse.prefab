@@ -979,7 +979,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 6805592825128743869}
+  - {fileID: 7350000000000000002}
   - {fileID: 8435614327000304248}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -1482,7 +1482,8 @@ MonoBehaviour:
   weight: 1
   contactConfirmTime: 0.04
   contactLostGraceTime: 0.06
-  maxSeparatingSpeedForContact: 0.08
+  maxSeparatingSpeedForContact: 0.14
+  minimumSeparationDistanceForSpeed: 0.003
   liftoffConfirmTime: 0.04
   ikBlendSpeed: 6
   maxGroundCorrectionDistance: 0.35
@@ -2316,7 +2317,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 4012138628122119775}
-  modelRoot: {fileID: 6805592825128743869}
+  modelRoot: {fileID: 7350000000000000002}
   groundFootIK: {fileID: 8404936483162223579}
   groundRotationRatio: 5
   maxRotationAngle: 45
@@ -3187,7 +3188,7 @@ Transform:
   - {fileID: 8756097190505996802}
   - {fileID: 8392473769438560466}
   - {fileID: 4739169510462755649}
-  m_Father: {fileID: 3301845148113316781}
+  m_Father: {fileID: 7350000000000000002}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!95 &4944997035984129960
 Animator:
@@ -4066,4 +4067,36 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8339133271891032777}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &7350000000000000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7350000000000000002}
+  m_Layer: 0
+  m_Name: HorseVisualRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7350000000000000002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7350000000000000001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6805592825128743869}
+  m_Father: {fileID: 3301845148113316781}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

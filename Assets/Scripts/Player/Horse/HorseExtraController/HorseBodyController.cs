@@ -11,6 +11,9 @@ public class HorseBodyController : MonoBehaviour
     [SerializeField, Min(0f)] private float maxRotationAngle = 45f;
     [SerializeField, Min(0f)] private float groundHeightSharpness = 6f;
     [SerializeField, Min(0f)] private float maxGroundHeightOffset = 0.25f;
+    [SerializeField] private bool debugBodyPitch;
+    [SerializeField, Min(0.1f)] private float bodyPitchDebugInterval = 0.25f;
+    [SerializeField, Min(0f)] private float bodyPitchJumpLogThreshold = 2f;
 
     private KinematicCharacterMotor motor;
     private Vector3 baseModelRootLocalPosition;
@@ -18,6 +21,9 @@ public class HorseBodyController : MonoBehaviour
     private bool hasGroundNormal;
     private float pitchAngle;
     private float bodyHeightOffset;
+    private float nextBodyPitchDebugTime;
+    private float previousDebugPitchAngle;
+    private bool hasPreviousDebugPitch;
 
     private void Start()
     {
@@ -56,6 +62,9 @@ public class HorseBodyController : MonoBehaviour
         bool hasFootFrame = !player.IsMoving && groundFootIK &&
                             groundFootIK.TryGetBodyGroundFrame(out supportPoint, out slopeForward);
         bool hasGroundContext = grounding.FoundAnyGround || player.HasGroundingGrace || player.IsBlockedBySteepSlope;
+        bool isAirborneState = player.stateMachine != null &&
+                               (player.stateMachine.currentState == player.jumpState ||
+                                player.stateMachine.currentState == player.airState);
         float targetPitchAngle;
 
         if (hasFootFrame && hasGroundContext)
@@ -80,8 +89,24 @@ public class HorseBodyController : MonoBehaviour
         }
 
         pitchAngle = Mathf.Max(Mathf.LerpAngle(pitchAngle, targetPitchAngle, blend), -maxRotationAngle);
+        float pitchDelta = hasPreviousDebugPitch ? Mathf.DeltaAngle(previousDebugPitchAngle, pitchAngle) : 0f;
+        bool pitchJump = hasPreviousDebugPitch && Mathf.Abs(pitchDelta) >= bodyPitchJumpLogThreshold;
+        previousDebugPitchAngle = pitchAngle;
+        hasPreviousDebugPitch = true;
+
         currentRotation = Quaternion.AngleAxis(pitchAngle, currentRight) * currentRotation;
         modelRoot.localRotation = Quaternion.Inverse(player.transform.rotation) * currentRotation;
+
+        if (debugBodyPitch && (pitchJump || Time.unscaledTime >= nextBodyPitchDebugTime))
+        {
+            nextBodyPitchDebugTime = Time.unscaledTime + bodyPitchDebugInterval;
+            Debug.Log($"[HorseBodyPitch:{name}] frame={Time.frameCount}, " +
+                      $"foundAnyGround={grounding.FoundAnyGround}, stable={grounding.IsStableOnGround}, " +
+                      $"groundNormal={grounding.GroundNormal:F3}, grace={player.HasGroundingGrace}, " +
+                      $"blockedBySteepSlope={player.IsBlockedBySteepSlope}, airborne={isAirborneState}, " +
+                      $"targetPitch={targetPitchAngle:F2}, pitch={pitchAngle:F2}, pitchDelta={pitchDelta:F2}, " +
+                      $"modelLocalRotation={modelRoot.localEulerAngles:F2}, jumpDetected={pitchJump}", this);
+        }
 
         float targetHeightOffset = bodyHeightOffset;
         bool heightAdjustmentAllowed = hasGroundContext && !player.IsMoving &&
@@ -109,4 +134,5 @@ public class HorseBodyController : MonoBehaviour
         Vector3 slopeForward = (normalUp * flatForward - characterUp * normalForward).normalized;
         return Vector3.SignedAngle(currentForward, slopeForward, currentRight);
     }
+
 }
