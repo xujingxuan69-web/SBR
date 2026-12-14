@@ -1,7 +1,7 @@
 using UnityEngine;
 using KinematicCharacterController;
 
-[DefaultExecutionOrder(9000)]
+[DefaultExecutionOrder(11000)]
 public class HorseBodyController : MonoBehaviour
 {
     [SerializeField] private Horse player;
@@ -9,7 +9,7 @@ public class HorseBodyController : MonoBehaviour
     [SerializeField] private HorseGroundFootIK groundFootIK;
     [SerializeField, Min(0f)] private float groundRotationRatio = 5f;
     [SerializeField, Min(0f)] private float maxRotationAngle = 45f;
-    [SerializeField, Min(0f)] private float groundHeightSharpness = 6f;
+    [SerializeField, Min(0f), Tooltip("Pelvis height response, using FinalIK-style deltaTime * speed interpolation.")] private float groundHeightSharpness = 5f;
     [SerializeField, Min(0f)] private float maxGroundHeightOffset = 0.25f;
     [SerializeField] private bool debugBodyPitch;
     [SerializeField, Min(0.1f)] private float bodyPitchDebugInterval = 0.25f;
@@ -48,7 +48,7 @@ public class HorseBodyController : MonoBehaviour
         Vector3 currentForward = player.transform.forward;
         Vector3 flatForward = Vector3.ProjectOnPlane(currentForward, characterUp).normalized;
         Vector3 currentRight = Vector3.Cross(characterUp, flatForward).normalized;
-        float blend = 1f - Mathf.Exp(-groundRotationRatio * Time.fixedDeltaTime);
+        float blend = Mathf.Clamp01(Time.fixedDeltaTime * groundRotationRatio);
 
         var grounding = motor.GroundingStatus;
         if (grounding.FoundAnyGround && grounding.GroundNormal.sqrMagnitude > 0.0001f)
@@ -59,7 +59,7 @@ public class HorseBodyController : MonoBehaviour
 
         Vector3 supportPoint = Vector3.zero;
         Vector3 slopeForward = Vector3.zero;
-        bool hasFootFrame = !player.IsMoving && groundFootIK &&
+        bool hasFootFrame = groundFootIK &&
                             groundFootIK.TryGetBodyGroundFrame(out supportPoint, out slopeForward);
         bool hasGroundContext = grounding.FoundAnyGround || player.HasGroundingGrace || player.IsBlockedBySteepSlope;
         bool isAirborneState = player.stateMachine != null &&
@@ -88,7 +88,8 @@ public class HorseBodyController : MonoBehaviour
             targetPitchAngle = Vector3.SignedAngle(currentForward, flatForward, currentRight);
         }
 
-        pitchAngle = Mathf.Max(Mathf.LerpAngle(pitchAngle, targetPitchAngle, blend), -maxRotationAngle);
+        pitchAngle = Mathf.Clamp(Mathf.LerpAngle(pitchAngle, targetPitchAngle, blend),
+            -maxRotationAngle, maxRotationAngle);
         float pitchDelta = hasPreviousDebugPitch ? Mathf.DeltaAngle(previousDebugPitchAngle, pitchAngle) : 0f;
         bool pitchJump = hasPreviousDebugPitch && Mathf.Abs(pitchDelta) >= bodyPitchJumpLogThreshold;
         previousDebugPitchAngle = pitchAngle;
@@ -109,21 +110,20 @@ public class HorseBodyController : MonoBehaviour
         }
 
         float targetHeightOffset = bodyHeightOffset;
-        bool heightAdjustmentAllowed = hasGroundContext && !player.IsMoving &&
-                                       player.stateMachine != null &&
-                                       player.stateMachine.currentState != player.jumpState &&
-                                       player.stateMachine.currentState != player.airState;
+        bool heightAdjustmentAllowed = hasGroundContext && !isAirborneState &&
+                                       player.stateMachine != null;
         if (!heightAdjustmentAllowed)
             targetHeightOffset = 0f;
-        else if (groundFootIK && groundFootIK.TryGetReachBasedBodyHeightOffset(
-                     bodyHeightOffset, maxGroundHeightOffset, out float reachableHeightOffset))
-            targetHeightOffset = reachableHeightOffset;
+        else if (groundFootIK && groundFootIK.TryGetBodyHeightOffset(
+                     maxGroundHeightOffset, out float groundedHeightOffset))
+            targetHeightOffset = groundedHeightOffset;
 
-        float heightBlend = 1f - Mathf.Exp(-groundHeightSharpness * Time.fixedDeltaTime);
+        float heightBlend = Mathf.Clamp01(Time.fixedDeltaTime * groundHeightSharpness);
         bodyHeightOffset = Mathf.Lerp(bodyHeightOffset, targetHeightOffset, heightBlend);
         Vector3 worldBodyOffset = characterUp * bodyHeightOffset;
         modelRoot.localPosition = baseModelRootLocalPosition +
                                   (modelRoot.parent ? modelRoot.parent.InverseTransformVector(worldBodyOffset) : worldBodyOffset);
+
     }
 
     private static float GetPitchFromNormal(Vector3 groundNormal, Vector3 flatForward,

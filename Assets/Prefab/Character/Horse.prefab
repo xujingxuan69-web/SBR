@@ -45,8 +45,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70b342d8ce5c2fd48b8fa3147d48d1d1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Effectors: []
 --- !u!114 &128013775619161689
@@ -59,8 +59,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e3c430f382484144e925c097c2d33cfe, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     m_ConstrainedObject: {fileID: 1789479101187223253}
@@ -113,8 +113,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1595555a08638b149af4ac865ed0f809, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   headTrackingTarget: {fileID: 3374946957873630165}
   player: {fileID: 4012138628122119775}
   turnMoveDistance: 1.5
@@ -194,8 +194,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 0.2
 --- !u!1 &364866598840003135
 GameObject:
@@ -271,8 +271,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 3f77834c5a0dbc24894ef517f52d3207, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   <MoveInput>k__BackingField: {x: 0, y: 0}
   jumpBufferTime: 0.2
   lastJumpPressedTime: -1
@@ -480,8 +480,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 8887291094568270927}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.2
@@ -543,13 +543,14 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 34f0c5b806c64a099d391149079e9f26, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     leg1: {fileID: 6036814785558938258}
     leg2: {fileID: 5219815921970241726}
     leg3: {fileID: 5222408580255353999}
+    legRoot: {fileID: 3040509813511666240}
     foot: {fileID: 5802549170888641020}
     ikTarget: {fileID: 4788707533490763473}
 --- !u!1 &1467199570674609741
@@ -690,8 +691,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aeda7bfbf984f2a4da5ab4b8967b115d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     m_Root: {fileID: 1406657681174129931}
@@ -700,7 +701,7 @@ MonoBehaviour:
     m_Target: {fileID: 907396267007186554}
     m_Hint: {fileID: 5720390231514558331}
     m_TargetPositionWeight: 1
-    m_TargetRotationWeight: 0
+    m_TargetRotationWeight: 1
     m_HintWeight: 1
     m_MaintainTargetPositionOffset: 0
     m_MaintainTargetRotationOffset: 0
@@ -747,8 +748,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 3716808270271532967}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.19
@@ -840,8 +841,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 1675074915217691862}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.25
@@ -935,13 +936,14 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 34f0c5b806c64a099d391149079e9f26, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     leg1: {fileID: 4597032421064524424}
     leg2: {fileID: 9066986756581482586}
     leg3: {fileID: 2769574431364649698}
+    legRoot: {fileID: 7631734271072849518}
     foot: {fileID: 8706791987233802580}
     ikTarget: {fileID: 5737732074851637343}
 --- !u!1 &3263592324528091084
@@ -1043,8 +1045,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4d1bc5515e3ab954e80599c538834774, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   Capsule: {fileID: 1472723717824223712}
   CapsuleRadius: 0.72
   CapsuleHeight: 2.5
@@ -1085,8 +1087,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 58dd1c8db2f7d1f4fa5aa464134cf1ed, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   playerId: 0
   <anim>k__BackingField: {fileID: 4944997035984129960}
   <kcc>k__BackingField: {fileID: 744924052578877337}
@@ -1119,8 +1121,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c9350cc4a6c299c4a98d8eeb79a6d5cf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   _initOnAwake: 1
   _attributeEvents: []
   _attributes: []
@@ -1135,8 +1137,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ffa826ec49af95c4aa8b271e75dd01c7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   _attributeSystem: {fileID: 2775662130524978195}
   _initOnStart: 1
   _statsProvider:
@@ -1286,8 +1288,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 1828661652654626953}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.25
@@ -1378,8 +1380,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aeda7bfbf984f2a4da5ab4b8967b115d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     m_Root: {fileID: 6101530466824158621}
@@ -1388,7 +1390,7 @@ MonoBehaviour:
     m_Target: {fileID: 3264137907870585676}
     m_Hint: {fileID: 2685819210953995744}
     m_TargetPositionWeight: 1
-    m_TargetRotationWeight: 0
+    m_TargetRotationWeight: 1
     m_HintWeight: 1
     m_MaintainTargetPositionOffset: 0
     m_MaintainTargetRotationOffset: 0
@@ -1439,8 +1441,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70b342d8ce5c2fd48b8fa3147d48d1d1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Effectors: []
 --- !u!114 &8404936483162223579
@@ -1453,8 +1455,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aff423636c9068140ae960c4f2a0ea14, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   feet:
   - {fileID: 6599848567634963954}
   - {fileID: 2034591087874662836}
@@ -1465,6 +1467,7 @@ MonoBehaviour:
   - {x: 0, y: 0, z: 0}
   - {x: 0, y: 0, z: 0}
   - {x: 0, y: 0, z: 0}
+  samplingQuality: 1
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -1472,22 +1475,26 @@ MonoBehaviour:
   rayLength: 1.5
   groundProbeHalfLength: 0.08
   groundProbeRadius: 0.06
+  groundProbePrediction: 0.05
+  bodyGroundLookAheadDistance: 0.4
   maxGroundSampleHeightDifference: 0.12
   maxGroundSampleNormalAngle: 20
-  singleRayContactDistance: 0.025
-  maxGroundDistance: 0.35
-  groundExitDistance: 0.35
+  maxGroundDistance: 0.65
+  groundCorrectionStartDistance: 0.08
   maxGroundSlopeAngle: 60
+  maxFootPitchForward: 60
+  maxFootPitchBackward: 10
+  maxFootRoll: 10
   footHeight: 0.02
   weight: 1
-  contactConfirmTime: 0.04
-  contactLostGraceTime: 0.06
-  maxSeparatingSpeedForContact: 0.14
-  minimumSeparationDistanceForSpeed: 0.003
-  liftoffConfirmTime: 0.04
-  ikBlendSpeed: 6
-  maxGroundCorrectionDistance: 0.35
-  legReachMargin: 0.02
+  footRotationWeight: 1
+  ikBlendSpeed: 2.5
+  footRotationSpeed: 7
+  maxGroundCorrectionDistance: 0.5
+  maxLegRootRotationForward: 20
+  maxLegRootRotationBackward: 20
+  lowerBodyWeight: 1
+  liftBodyWeight: 0.5
   debugOnPoseReader: 0
   debugOnFootIK: 0
   debugOnFootIKTarget: 1
@@ -1568,8 +1575,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 8823798647864862080}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.1
@@ -1631,13 +1638,14 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 34f0c5b806c64a099d391149079e9f26, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     leg1: {fileID: 1406657681174129931}
     leg2: {fileID: 1896577369807192787}
     leg3: {fileID: 7834571492568141496}
+    legRoot: {fileID: 7982938386792273647}
     foot: {fileID: 5584790487050404475}
     ikTarget: {fileID: 907396267007186554}
 --- !u!1 &4087110857980218480
@@ -1722,8 +1730,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6514ba86f976d724ab63844a6015b2aa, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   dynamicRatio: 1
   stiffnessForce: 0.15
   stiffnessCurve:
@@ -1864,13 +1872,14 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 34f0c5b806c64a099d391149079e9f26, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     leg1: {fileID: 6101530466824158621}
     leg2: {fileID: 4115280225957105956}
     leg3: {fileID: 3611925137227518039}
+    legRoot: {fileID: 4116488568009746880}
     foot: {fileID: 9177098104180993806}
     ikTarget: {fileID: 3264137907870585676}
 --- !u!1 &5018577621791939651
@@ -2076,8 +2085,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 7194892520216570766}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.1
@@ -2138,8 +2147,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 0.5
 --- !u!1 &5810213955506370380
 GameObject:
@@ -2314,15 +2323,18 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7bc1e4f8835811b4b8e3b6ca91df7830, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   player: {fileID: 4012138628122119775}
   modelRoot: {fileID: 7350000000000000002}
   groundFootIK: {fileID: 8404936483162223579}
   groundRotationRatio: 5
   maxRotationAngle: 45
-  groundHeightSharpness: 6
+  groundHeightSharpness: 5
   maxGroundHeightOffset: 0.25
+  debugBodyPitch: 0
+  bodyPitchDebugInterval: 0.25
+  bodyPitchJumpLogThreshold: 2
 --- !u!1 &6676534545655489097
 GameObject:
   m_ObjectHideFlags: 0
@@ -2525,8 +2537,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 8240759282334900995}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.15
@@ -2618,8 +2630,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70b342d8ce5c2fd48b8fa3147d48d1d1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Effectors: []
 --- !u!114 &5629244602876420325
@@ -2632,8 +2644,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8935e03361a14ec4b8edc872f76bc822, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     m_ConstrainedObject: {fileID: 172190245677554088}
@@ -2673,6 +2685,38 @@ MonoBehaviour:
       z: 1
     m_MaintainPositionOffset: 1
     m_MaintainRotationOffset: 1
+--- !u!1 &7350000000000000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7350000000000000002}
+  m_Layer: 0
+  m_Name: HorseVisualRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7350000000000000002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7350000000000000001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 6805592825128743869}
+  m_Father: {fileID: 3301845148113316781}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &7355907056189662613
 GameObject:
   m_ObjectHideFlags: 0
@@ -2748,8 +2792,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 0.5
 --- !u!1 &7646337395845960058
 GameObject:
@@ -2857,8 +2901,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 5711196910252980394}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.22
@@ -2951,8 +2995,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 0.2
 --- !u!1 &7870295862962222090
 GameObject:
@@ -3134,8 +3178,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 3427804300243789029}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.25
@@ -3221,8 +3265,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fff0960ef4ea6e04eac66b4a7fd2189d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_RigLayers:
   - m_Rig: {fileID: 5673462662344963930}
     m_Active: 1
@@ -3241,8 +3285,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b2d8418b0b9634b1892b0268dd9c2743, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   boneShape: 1
   drawBones: 1
   drawTripods: 0
@@ -3378,8 +3422,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 0.2
 --- !u!1 &8410993097319304588
 GameObject:
@@ -3456,8 +3500,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 0.2
 --- !u!1 &8552615529306881072
 GameObject:
@@ -3566,8 +3610,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 1728787046817206934}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.25
@@ -3628,8 +3672,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 0.4
 --- !u!1 &8766937162538920238
 GameObject:
@@ -3673,8 +3717,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   radius: 1
 --- !u!1 &8797052004920512595
 GameObject:
@@ -3718,8 +3762,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aeda7bfbf984f2a4da5ab4b8967b115d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     m_Root: {fileID: 6036814785558938258}
@@ -3728,7 +3772,7 @@ MonoBehaviour:
     m_Target: {fileID: 4788707533490763473}
     m_Hint: {fileID: 6007377461509535691}
     m_TargetPositionWeight: 1
-    m_TargetRotationWeight: 0
+    m_TargetRotationWeight: 1
     m_HintWeight: 1
     m_MaintainTargetPositionOffset: 0
     m_MaintainTargetRotationOffset: 0
@@ -3775,8 +3819,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 3049092598946290066}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.24
@@ -3868,8 +3912,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 2063870424786989765}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.22
@@ -3929,8 +3973,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: aeda7bfbf984f2a4da5ab4b8967b115d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   m_Weight: 1
   m_Data:
     m_Root: {fileID: 4597032421064524424}
@@ -3939,7 +3983,7 @@ MonoBehaviour:
     m_Target: {fileID: 5737732074851637343}
     m_Hint: {fileID: 9012302830099202562}
     m_TargetPositionWeight: 1
-    m_TargetRotationWeight: 0
+    m_TargetRotationWeight: 1
     m_HintWeight: 1
     m_MaintainTargetPositionOffset: 0
     m_MaintainTargetRotationOffset: 0
@@ -3986,8 +4030,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37b7c58dc2d739b4c90fe59f6875debf, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Name:
+  m_EditorClassIdentifier:
   child: {fileID: 8339133271891032777}
   boneAxis: {x: 0, y: 1, z: 0}
   radius: 0.06
@@ -4067,36 +4111,4 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8339133271891032777}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &7350000000000000001
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 7350000000000000002}
-  m_Layer: 0
-  m_Name: HorseVisualRoot
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &7350000000000000002
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7350000000000000001}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 6805592825128743869}
-  m_Father: {fileID: 3301845148113316781}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

@@ -6,68 +6,60 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 {
     [SerializeField] private HorseFootPoseReader[] feet = new HorseFootPoseReader[4];
     [SerializeField] private Vector3[] ikTargetOffsets = new Vector3[4];
+    [SerializeField, Tooltip("Fastest: one ray per foot. Simple: three-point ground plane. Best: one ray plus a predicted capsule cast.")]
+    private GroundSampleQuality samplingQuality = GroundSampleQuality.Simple;
     [SerializeField] private LayerMask groundMask = 1 << 16;
     [SerializeField, Min(0.01f)] private float rayStartHeight = 0.5f;
     [SerializeField, Min(0.01f)] private float rayLength = 1.5f;
     [SerializeField, Min(0f)] private float groundProbeHalfLength = 0.08f;
     [SerializeField, Min(0.001f)] private float groundProbeRadius = 0.06f;
+    [SerializeField, Min(0f)] private float groundProbePrediction = 0.05f;
+    [SerializeField, Min(0f), Tooltip("Extra terrain look-ahead used only for body pitch estimation.")] private float bodyGroundLookAheadDistance = 0.4f;
     [SerializeField, Min(0f)] private float maxGroundSampleHeightDifference = 0.12f;
     [SerializeField, Range(0f, 90f)] private float maxGroundSampleNormalAngle = 20f;
-    [SerializeField, Min(0f)] private float singleRayContactDistance = 0.025f;
-    [SerializeField, Min(0.01f)] private float maxGroundDistance = 0.35f;
-    [SerializeField, Min(0f)] private float groundExitDistance = 0.35f;
-    [SerializeField, Min(0.01f)] private float maxStanceDrift = 0.2f;
+    [SerializeField, Min(0.01f)] private float maxGroundDistance = 0.65f;
+    [SerializeField, Min(0f)] private float groundCorrectionStartDistance = 0.08f;
     [SerializeField, Range(0f, 90f)] private float maxGroundSlopeAngle = 60f;
+    [SerializeField, Range(0f, 60f), Tooltip("Maximum ground-normal tilt toward the horse's forward axis.")] private float maxFootPitchForward = 30f;
+    [SerializeField, Range(0f, 60f), Tooltip("Maximum ground-normal tilt toward the horse's backward axis.")] private float maxFootPitchBackward = 30f;
+    [SerializeField, Range(0f, 10f), Tooltip("Maximum ground-normal tilt toward either side of the horse.")] private float maxFootRoll = 10f;
     [SerializeField] private float footHeight = 0.02f;
     [SerializeField, Range(0f, 1f)] private float weight = 1f;
-    [SerializeField, Min(0f)] private float contactConfirmTime = 0.04f;
-    [SerializeField, Min(0f)] private float contactLostGraceTime = 0.06f;
-    [SerializeField, Min(0f)] private float maxSeparatingSpeedForContact = 0.14f;
-    [SerializeField, Min(0f)] private float contactSpeedHysteresis = 0.08f;
-    [SerializeField, Min(0f)] private float minimumSeparationDistanceForSpeed = 0.003f;
-    [SerializeField, Min(0f)] private float liftoffConfirmTime = 0.04f;
-    [SerializeField, Min(0f)] private float ikBlendSpeed = 6f;
-    [SerializeField, Min(0.01f)] private float maxGroundCorrectionDistance = 0.35f;
-    [SerializeField, Min(0f)] private float legReachMargin = 0.02f;
+    [SerializeField, Range(0f, 1f)] private float footRotationWeight = 1f;
+    [SerializeField, Min(0f), Tooltip("FinalIK-style response speed for ground height offsets.")] private float ikBlendSpeed = 2.5f;
+    [SerializeField, Min(0f), Tooltip("FinalIK-style response speed for foot rotation.")] private float footRotationSpeed = 7f;
+    [SerializeField, Min(0.01f)] private float maxGroundCorrectionDistance = 0.5f;
+    [SerializeField, Range(0f, 60f), Tooltip("Maximum leg-root rotation toward the horse's forward direction when the target is unreachable.")]
+    private float maxLegRootRotationForward = 20f;
+    [SerializeField, Range(0f, 60f), Tooltip("Maximum leg-root rotation toward the horse's backward direction when the target is unreachable.")]
+    private float maxLegRootRotationBackward = 20f;
+    [SerializeField, Min(0f)] private float lowerBodyWeight = 1f;
+    [SerializeField, Min(0f)] private float liftBodyWeight = 0.5f;
     [SerializeField] private bool debugOnPoseReader;
     [SerializeField] private bool debugOnFootIK;
     [SerializeField] private bool debugOnFootIKTarget;
     [SerializeField] private bool gizmosOnPoseReader = true;
     [SerializeField] private bool gizmosOnFootIK = true;
 
-    private enum FootContactPhase
+    private enum GroundSampleQuality
     {
-        Swing,
-        ContactCandidate,
-        Stance,
-        Release
+        Fastest,
+        Simple,
+        Best
     }
 
     private struct FootRuntimeState
     {
-        public FootContactPhase phase;
-        public float candidateTime;
-        public float lostGroundTime;
-        public float liftoffTime;
-        public float ikBlend;
-        public bool hasSupportTarget;
-        public bool hasLiftedSinceRelease;
         public bool hasPreviousProbe;
         public Vector3 previousProbePosition;
         public int previousProbeSampleVersion;
         public float previousProbeSampleTime;
+        public Vector3 groundCorrection;
+        public Quaternion groundRotationOffset;
+        public bool hasGroundRotationOffset;
+        public float ikWeight;
         public bool hasPreviousTarget;
         public Vector3 previousTargetPosition;
-        public float maxTargetWriteStep;
-        public FootContactPhase maxTargetWritePhase;
-        public Transform supportTransform;
-        public Vector3 supportLocalPoint;
-        public Vector3 supportLocalNormal;
-        public Vector3 supportWorldPoint;
-        public Vector3 supportWorldNormal;
-        public Vector3 supportLocalTargetOffset;
-        public Vector3 supportWorldTargetOffset;
-        public Vector3 supportCorrection;
     }
 
     private struct GroundSample
@@ -75,23 +67,23 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         public Vector3 point;
         public Vector3 normal;
         public float distance;
-        public Collider collider;
         public int sampleCount;
-        public bool usedSphereCast;
+        public bool usedCapsuleCast;
         public int rayHitCount;
         public int validRayCount;
-        public bool sphereHit;
-        public bool sphereValid;
+        public bool capsuleHit;
+        public bool capsuleValid;
         public bool hitCenter;
         public bool hitFront;
-        public bool hitBack;
+        public bool hitSide;
         public bool validCenter;
         public bool validFront;
-        public bool validBack;
+        public bool validSide;
+        public Collider collider;
         public RaycastHit centerHit;
         public RaycastHit frontHit;
-        public RaycastHit backHit;
-        public RaycastHit sphereHitInfo;
+        public RaycastHit sideHit;
+        public RaycastHit capsuleHitInfo;
     }
 
     public bool DebugOnPoseReader => debugOnPoseReader;
@@ -100,8 +92,8 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
     private Horse horse;
     private FootRuntimeState[] footStates;
-    private Vector3[] latestBodyGroundTargets;
-    private bool[] latestBodyGroundTargetValid;
+    private float[] latestBodyFootOffsets;
+    private bool[] latestBodyFootOffsetValid;
     private Vector3[] latestGroundSamplePoints;
     private bool[] latestGroundSampleValid;
     private float nextDiagnosticTime;
@@ -113,15 +105,13 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         EnsureFootStates();
     }
 
-    // Keep target writes in the fixed step; HorseFootPoseReader applies them before rig evaluation.
+    // The horse Animator uses AnimatePhysics; write each target before that fixed-step rig evaluation.
     private void FixedUpdate()
     {
         if (feet == null)
             return;
 
         EnsureFootStates();
-        System.Array.Clear(latestBodyGroundTargetValid, 0, latestBodyGroundTargetValid.Length);
-        System.Array.Clear(latestGroundSampleValid, 0, latestGroundSampleValid.Length);
         bool allowGroundIK = !IsInAirState();
 
         for (int i = 0; i < feet.Length; i++)
@@ -134,6 +124,10 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                 continue;
             }
 
+            int poseVersion = foot.SampledPoseVersion;
+            if (poseVersion >= 0 && poseVersion == footStates[i].previousProbeSampleVersion)
+                continue;
+
             UpdateFoot(i, foot, ref footStates[i], allowGroundIK, Time.fixedDeltaTime);
         }
     }
@@ -142,10 +136,10 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     {
         if (footStates == null || footStates.Length != feet.Length)
             footStates = new FootRuntimeState[feet.Length];
-        if (latestBodyGroundTargets == null || latestBodyGroundTargets.Length != feet.Length)
+        if (latestBodyFootOffsets == null || latestBodyFootOffsets.Length != feet.Length)
         {
-            latestBodyGroundTargets = new Vector3[feet.Length];
-            latestBodyGroundTargetValid = new bool[feet.Length];
+            latestBodyFootOffsets = new float[feet.Length];
+            latestBodyFootOffsetValid = new bool[feet.Length];
             latestGroundSamplePoints = new Vector3[feet.Length];
             latestGroundSampleValid = new bool[feet.Length];
         }
@@ -166,12 +160,9 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         int rearCount = 0;
         for (int i = 0; i < footStates.Length; i++)
         {
-            FootRuntimeState state = footStates[i];
-            if (!state.hasSupportTarget || state.ikBlend < 0.5f ||
-                state.phase != FootContactPhase.Stance)
+            if (!latestGroundSampleValid[i])
                 continue;
-
-            Vector3 plantedPoint = GetSupportPoint(state);
+            Vector3 plantedPoint = latestGroundSamplePoints[i];
             if (i < 2)
             {
                 frontPoints += plantedPoint;
@@ -213,8 +204,24 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
         Vector3 up = GetCharacterUp();
         Vector3 forward = Vector3.ProjectOnPlane(GetCharacterForward(), up).normalized;
+        bool lookAheadOnFront = !horse || horse.horizontalSpeed >= -0.1f;
+        Vector3 travelDirection = forward * (lookAheadOnFront ? 1f : -1f);
         Vector3 frontCenter = frontPoints / frontCount;
         Vector3 rearCenter = rearPoints / rearCount;
+        Vector3 lookAheadCenter = (lookAheadOnFront ? frontCenter : rearCenter) +
+                                  travelDirection * bodyGroundLookAheadDistance;
+        Vector3 lookAheadOrigin = lookAheadCenter + up * rayStartHeight;
+        if (bodyGroundLookAheadDistance > 0f &&
+            Physics.Raycast(lookAheadOrigin, -up, out RaycastHit lookAheadHit,
+                rayLength, groundMask, QueryTriggerInteraction.Ignore) &&
+            IsValidGroundHit(lookAheadHit, up))
+        {
+            if (lookAheadOnFront)
+                frontCenter = lookAheadHit.point;
+            else
+                rearCenter = lookAheadHit.point;
+        }
+
         Vector3 frontToRear = frontCenter - rearCenter;
         float run = Vector3.Dot(frontToRear, forward);
         if (Mathf.Abs(run) < 0.1f)
@@ -226,75 +233,33 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         return true;
     }
 
-    public bool TryGetReachBasedBodyHeightOffset(float currentOffset, float maxOffset, out float targetOffset)
+    public bool TryGetBodyHeightOffset(float maxOffset, out float targetOffset)
     {
         targetOffset = 0f;
-        if (feet == null || footStates == null || feet.Length < 4)
+        if (footStates == null || latestBodyFootOffsets == null || footStates.Length == 0)
             return false;
 
-        int supportingFootCount = 0;
-        for (int i = 0; i < feet.Length; i++)
+        float lowestFootOffset = float.NegativeInfinity;
+        float highestFootOffset = float.PositiveInfinity;
+        bool hasFootOffset = false;
+        for (int i = 0; i < latestBodyFootOffsets.Length; i++)
         {
-            if (latestBodyGroundTargetValid[i])
-                supportingFootCount++;
+            if (!latestBodyFootOffsetValid[i])
+                continue;
+
+            float offset = latestBodyFootOffsets[i];
+            lowestFootOffset = Mathf.Max(lowestFootOffset, offset);
+            highestFootOffset = Mathf.Min(highestFootOffset, offset);
+            hasFootOffset = true;
         }
 
-        if (supportingFootCount < 2)
+        if (!hasFootOffset)
             return false;
 
-        Vector3 up = GetCharacterUp();
-        if (EvaluateBodyHeightReachError(0f, currentOffset, up) <= 0.000001f)
-            return true;
-
-        float minOffset = -maxOffset;
-        float maxAllowedOffset = maxOffset;
-        for (int i = 0; i < 16; i++)
-        {
-            float left = Mathf.Lerp(minOffset, maxAllowedOffset, 1f / 3f);
-            float right = Mathf.Lerp(minOffset, maxAllowedOffset, 2f / 3f);
-            if (EvaluateBodyHeightReachError(left, currentOffset, up) <=
-                EvaluateBodyHeightReachError(right, currentOffset, up))
-                maxAllowedOffset = right;
-            else
-                minOffset = left;
-        }
-
-        targetOffset = (minOffset + maxAllowedOffset) * 0.5f;
+        float lowerOffset = Mathf.Max(0f, lowestFootOffset) * lowerBodyWeight;
+        float liftOffset = Mathf.Max(0f, -highestFootOffset) * liftBodyWeight;
+        targetOffset = Mathf.Clamp(-lowerOffset + liftOffset, -maxOffset, maxOffset);
         return true;
-    }
-
-    private float EvaluateBodyHeightReachError(float candidateOffset, float currentOffset, Vector3 up)
-    {
-        float totalError = 0f;
-        for (int i = 0; i < feet.Length; i++)
-        {
-            HorseFootPoseReader foot = feet[i];
-            if (!latestBodyGroundTargetValid[i] || !foot ||
-                !foot.Leg1Transform || !foot.Leg2Transform || !foot.Leg3Transform)
-                continue;
-
-            Vector3 leg1 = foot.Leg1Transform.position;
-            float upperLength = Vector3.Distance(leg1, foot.Leg2Transform.position);
-            float lowerLength = Vector3.Distance(foot.Leg2Transform.position, foot.Leg3Transform.position);
-            float margin = Mathf.Min(legReachMargin, Mathf.Min(upperLength, lowerLength) * 0.5f);
-            float maxReach = upperLength + lowerLength - margin;
-            if (maxReach <= 0.0001f)
-                continue;
-
-            Vector3 target = latestBodyGroundTargets[i];
-            Vector3 legRootAtBaseHeight = leg1 - up * currentOffset;
-            Vector3 targetDelta = target - legRootAtBaseHeight;
-            float verticalDistance = Vector3.Dot(targetDelta, up);
-            Vector3 horizontalDelta = targetDelta - up * verticalDistance;
-            if (horizontalDelta.sqrMagnitude >= maxReach * maxReach)
-                continue;
-
-            Vector3 adjustedLegRoot = legRootAtBaseHeight + up * candidateOffset;
-            float excessReach = Mathf.Max(0f, Vector3.Distance(adjustedLegRoot, target) - maxReach);
-            totalError += excessReach * excessReach;
-        }
-
-        return totalError;
     }
 
     private Vector3 GetCharacterUp() => horse ? horse.transform.up : transform.up;
@@ -318,287 +283,218 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         Vector3 probePosition = foot.HasSampledPose
             ? foot.SampledFootPosition
             : foot.FootTransform.position;
-
-        bool hasGroundSample = TryGetGroundSample(probePosition, out GroundSample sample);
-        Vector3 velocityNormal = state.hasSupportTarget
-            ? GetSupportNormal(state)
-            : hasGroundSample ? sample.normal : GetSupportNormal(state);
         int poseVersion = foot.SampledPoseVersion;
-        bool newProbeSample = poseVersion < 0 || poseVersion != state.previousProbeSampleVersion;
-        float probeSampleDeltaTime = poseVersion < 0
-            ? deltaTime
-            : foot.SampledPoseTime - state.previousProbeSampleTime;
-        float separatingDistance = 0f;
-        float separatingSpeed = 0f;
-        if (state.hasPreviousProbe && newProbeSample && probeSampleDeltaTime > 0f &&
-            (poseVersion < 0 || state.previousProbeSampleVersion >= 0))
+        float sampleDeltaTime = poseVersion < 0 ? deltaTime :
+            Mathf.Max(0f, foot.SampledPoseTime - state.previousProbeSampleTime);
+        Vector3 probePrediction = Vector3.zero;
+        float verticalProbeSpeed = 0f;
+        if (state.hasPreviousProbe && sampleDeltaTime > 0f)
         {
-            separatingDistance = Vector3.Dot(probePosition - state.previousProbePosition, velocityNormal);
-            if (separatingDistance > minimumSeparationDistanceForSpeed)
-                separatingSpeed = separatingDistance / probeSampleDeltaTime;
+            Vector3 probeVelocity = (probePosition - state.previousProbePosition) / sampleDeltaTime;
+            verticalProbeSpeed = Vector3.Dot(probeVelocity, GetCharacterUp());
+            probePrediction = Vector3.ClampMagnitude(
+                Vector3.ProjectOnPlane(probeVelocity, GetCharacterUp()) * groundProbePrediction,
+                groundProbeHalfLength);
         }
-        if (newProbeSample)
-        {
-            state.previousProbePosition = probePosition;
-            state.previousProbeSampleVersion = poseVersion;
-            state.previousProbeSampleTime = poseVersion < 0 ? Time.time : foot.SampledPoseTime;
-            state.hasPreviousProbe = true;
-        }
+
+        bool hasGroundSample = TryGetGroundSample(probePosition, probePrediction, out GroundSample sample);
+        state.previousProbePosition = probePosition;
+        state.previousProbeSampleVersion = poseVersion;
+        state.previousProbeSampleTime = poseVersion < 0 ? Time.time : foot.SampledPoseTime;
+        state.hasPreviousProbe = true;
 
         Vector3 targetOffset = ikTargetOffsets != null && index < ikTargetOffsets.Length
             ? transform.TransformVector(ikTargetOffsets[index])
             : Vector3.zero;
-        bool withinGroundDistance = hasGroundSample &&
-                                    sample.distance >= -maxGroundDistance &&
-                                    sample.distance <= maxGroundDistance;
-        latestGroundSampleValid[index] = withinGroundDistance;
-        if (withinGroundDistance)
+        Vector3 up = GetCharacterUp();
+        bool rootGrounded = horse && horse.kcc &&
+                            (horse.kcc.GroundingStatus.FoundAnyGround || horse.HasGroundingGrace ||
+                             horse.IsBlockedBySteepSlope);
+        bool sampleUsable = hasGroundSample && Mathf.Abs(sample.distance) <= maxGroundDistance;
+        bool useFallback = !sampleUsable && rootGrounded;
+        float distanceWeight = sampleUsable
+            ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(groundCorrectionStartDistance,
+                maxGroundDistance,
+                Mathf.Max(0f, sample.distance)))
+            : 0f;
+        latestGroundSampleValid[index] = sampleUsable;
+        latestBodyFootOffsetValid[index] = false;
+        if (sampleUsable)
+        {
             latestGroundSamplePoints[index] = sample.point;
-        bool withinContactDistance = hasGroundSample &&
-                                     sample.distance <= Mathf.Max(singleRayContactDistance, footHeight);
-        float separatingSpeedLimit = maxSeparatingSpeedForContact;
-        if (state.phase == FootContactPhase.ContactCandidate)
-            separatingSpeedLimit += contactSpeedHysteresis;
-        bool separatingSpeedAllowed = separatingSpeed <= separatingSpeedLimit;
-        Vector3 candidateCorrection = hasGroundSample
-            ? GetGroundCorrection(probePosition, sample)
-            : Vector3.zero;
-        bool candidateTargetReachable = hasGroundSample &&
-                                        IsTargetReachable(foot, fallback + targetOffset + candidateCorrection);
-        bool penetrationEmergency = withinGroundDistance && candidateTargetReachable &&
-                                    sample.distance < -Mathf.Max(0.01f, footHeight) &&
-                                    separatingSpeedAllowed;
-        bool candidate = allowGroundIK && withinGroundDistance &&
-                         withinContactDistance && separatingSpeedAllowed &&
-                         candidateTargetReachable;
-
-        UpdateContactState(ref state, foot, fallback, probePosition, hasGroundSample, sample,
-            candidate, penetrationEmergency, allowGroundIK, targetOffset, deltaTime);
-
-        // Body-height solving must use confirmed, anchored contacts, never swing-foot samples.
-        if (state.phase == FootContactPhase.Stance && state.hasSupportTarget && state.ikBlend >= 0.5f)
-        {
-            latestBodyGroundTargetValid[index] = true;
-            latestBodyGroundTargets[index] = GetSupportIKTargetPosition(state, footHeight);
         }
 
-        Vector3 animationTargetPosition = fallback + targetOffset;
-        Vector3 targetPosition = animationTargetPosition;
-        Quaternion targetRotation = foot.Leg3Transform.rotation;
-        bool keepSupportTarget = state.hasSupportTarget && state.phase == FootContactPhase.Stance;
-        if (keepSupportTarget)
+        Vector3 correction = Vector3.zero;
+        Quaternion animatedRotation = foot.HasSampledPose
+            ? foot.SampledLeg3Rotation
+            : foot.Leg3Transform.rotation;
+        Quaternion desiredRotation = animatedRotation;
+        float groundPitch = 0f;
+        float groundRoll = 0f;
+        bool applyGroundCorrection = allowGroundIK && rootGrounded && sampleUsable;
+        if (applyGroundCorrection)
         {
-            Vector3 supportNormal = GetSupportNormal(state);
-            targetPosition = GetSupportIKTargetPosition(state, footHeight);
-            state.supportCorrection = targetPosition - animationTargetPosition;
-
-            if (IsTargetReachable(foot, targetPosition))
-            {
-                Quaternion groundRotation = Quaternion.FromToRotation(transform.up, supportNormal)
-                                            * foot.Leg3Transform.rotation;
-                targetRotation = Quaternion.Slerp(foot.Leg3Transform.rotation, groundRotation,
-                    weight * state.ikBlend);
-            }
-            else
-            {
-                state.phase = FootContactPhase.Release;
-                state.hasLiftedSinceRelease = false;
-                state.lostGroundTime = contactLostGraceTime;
-            }
+            // Keep the animated foot's horizontal path; ground contact only changes height along character up.
+            float heightError = Vector3.Dot(sample.point + up * footHeight - probePosition, up);
+            correction = up * Mathf.Clamp(heightError, -maxGroundCorrectionDistance,
+                maxGroundCorrectionDistance);
+        }
+        if (applyGroundCorrection && sampleUsable)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(GetCharacterForward(), up).normalized;
+            Vector3 right = Vector3.Cross(up, forward).normalized;
+            groundPitch = Mathf.Atan2(Vector3.Dot(sample.normal, forward),
+                Vector3.Dot(sample.normal, up)) * Mathf.Rad2Deg;
+            groundRoll = -Mathf.Asin(Mathf.Clamp(Vector3.Dot(sample.normal, right), -1f, 1f)) *
+                         Mathf.Rad2Deg;
+            groundPitch = Mathf.Clamp(groundPitch, -maxFootPitchBackward, maxFootPitchForward);
+            groundRoll = Mathf.Clamp(groundRoll, -maxFootRoll, maxFootRoll);
+            Quaternion groundTilt = Quaternion.AngleAxis(groundPitch, right) *
+                                    Quaternion.AngleAxis(groundRoll, forward);
+            desiredRotation = groundTilt * animatedRotation;
         }
 
-        float effectiveWeight = allowGroundIK ? weight * state.ikBlend : 0f;
-        // During release, let the target follow the current animated pose while IK weight fades.
-        // Keeping a world-anchored target during release drags the limb behind the moving body.
-        Vector3 finalTargetPosition = keepSupportTarget ? targetPosition : animationTargetPosition;
+        float correctionAlpha = ikBlendSpeed <= 0f ? 1f : ikBlendSpeed * sampleDeltaTime;
+        state.groundCorrection = Vector3.Lerp(state.groundCorrection, correction, correctionAlpha);
+        if (!state.hasGroundRotationOffset)
+        {
+            state.groundRotationOffset = Quaternion.identity;
+            state.hasGroundRotationOffset = true;
+        }
+        float rotationAlpha = footRotationSpeed <= 0f ? 1f : footRotationSpeed * sampleDeltaTime;
+        state.groundRotationOffset = Quaternion.Slerp(state.groundRotationOffset,
+            Quaternion.Inverse(animatedRotation) * desiredRotation, rotationAlpha);
+        Quaternion targetRotation = animatedRotation * Quaternion.Slerp(Quaternion.identity,
+            state.groundRotationOffset, footRotationWeight);
+        Vector3 leg3ToFootLocal = Quaternion.Inverse(animatedRotation) * (probePosition - fallback);
+        Vector3 finalFootPosition = probePosition + targetOffset + state.groundCorrection;
+        Vector3 finalTargetPosition = finalFootPosition - targetRotation * leg3ToFootLocal;
+        float proximityWeight = distanceWeight;
+        float targetIKWeight = allowGroundIK
+            ? weight * proximityWeight * (rootGrounded ? 1f : 0f)
+            : 0f;
+        TwoBoneIKConstraint ikConstraint = foot.IKConstraint;
+        state.ikWeight = targetIKWeight;
+        float effectiveWeight = state.ikWeight;
+        Quaternion legRootRotationOffset = Quaternion.identity;
+        float legRootRotationAngle = 0f;
+        float targetReachDistance = float.NaN;
+        float maximumLegReach = float.NaN;
+        float legReachExcess = 0f;
+        float remainingVerticalReachExcess = 0f;
+        float targetVerticalDirection = 0f;
+        if (applyGroundCorrection && effectiveWeight > 0f &&
+            foot.Leg1Transform && foot.Leg2Transform && foot.Leg3Transform)
+        {
+            float upperLength = Vector3.Distance(foot.Leg1Transform.position, foot.Leg2Transform.position);
+            float lowerLength = Vector3.Distance(foot.Leg2Transform.position, foot.Leg3Transform.position);
+            maximumLegReach = upperLength + lowerLength - 0.02f;
+            Vector3 targetDelta = finalTargetPosition - foot.SampledLeg1Position;
+            targetReachDistance = targetDelta.magnitude;
+            legReachExcess = Mathf.Max(0f, targetReachDistance - maximumLegReach);
+            if (legReachExcess > 0f && targetDelta.sqrMagnitude > 0.000001f)
+            {
+                Vector3 animatedUpperLeg = foot.SampledLeg2Position - foot.SampledLeg1Position;
+
+                if (animatedUpperLeg.sqrMagnitude > 0.000001f)
+                {
+                    Vector3 forward = Vector3.ProjectOnPlane(GetCharacterForward(), up).normalized;
+                    Vector3 right = Vector3.Cross(up, forward).normalized;
+                    Vector3 upperPitch = Vector3.ProjectOnPlane(animatedUpperLeg, right);
+                    Vector3 targetPitch = Vector3.ProjectOnPlane(targetDelta, right);
+                    float requestedAngle = Mathf.Atan2(legReachExcess, Mathf.Max(lowerLength, 0.01f)) * Mathf.Rad2Deg;
+                    if (upperPitch.sqrMagnitude > 0.000001f && targetPitch.sqrMagnitude > 0.000001f)
+                    {
+                        float direction = Vector3.SignedAngle(upperPitch, targetPitch, right);
+                        float directionalLimit = direction < 0f
+                            ? maxLegRootRotationForward
+                            : maxLegRootRotationBackward;
+                        legRootRotationAngle = Mathf.Sign(direction) * Mathf.Min(requestedAngle, directionalLimit);
+                        legRootRotationOffset = Quaternion.AngleAxis(legRootRotationAngle, right);
+                    }
+                }
+            }
+            Vector3 horizontalDelta = Vector3.ProjectOnPlane(targetDelta, up);
+            if (maximumLegReach > 0f && horizontalDelta.sqrMagnitude < maximumLegReach * maximumLegReach)
+            {
+                float reachableVerticalDistance = Mathf.Sqrt(
+                    maximumLegReach * maximumLegReach - horizontalDelta.sqrMagnitude);
+                float verticalDistance = Vector3.Dot(targetDelta, up);
+                targetVerticalDirection = Mathf.Sign(verticalDistance);
+                float verticalReachExcess = Mathf.Max(0f, Mathf.Abs(verticalDistance) - reachableVerticalDistance);
+                remainingVerticalReachExcess = verticalReachExcess;
+            }
+        }
+        if (sampleUsable && effectiveWeight > 0f)
+        {
+            latestBodyFootOffsetValid[index] = true;
+            latestBodyFootOffsets[index] = -targetVerticalDirection * remainingVerticalReachExcess;
+        }
         float targetWriteStep = state.hasPreviousTarget
             ? Vector3.Distance(state.previousTargetPosition, finalTargetPosition)
             : 0f;
-        if (targetWriteStep >= state.maxTargetWriteStep)
-        {
-            state.maxTargetWriteStep = targetWriteStep;
-            state.maxTargetWritePhase = state.phase;
-        }
-        TwoBoneIKConstraint ikConstraint = foot.IKConstraint;
         if (ikConstraint && Mathf.Abs(ikConstraint.weight - effectiveWeight) > 0.0001f)
             ikConstraint.weight = effectiveWeight;
+        foot.SetGroundLegRootRotationOffset(legRootRotationOffset);
         foot.SetGroundIKTargetPosition(finalTargetPosition);
-        foot.IKTarget.rotation = targetRotation;
+        foot.SetGroundIKTargetRotation(targetRotation);
 
         if (debugOnFootIKTarget && Time.unscaledTime >= nextTargetDiagnosticTimes[index])
         {
             nextTargetDiagnosticTimes[index] = Time.unscaledTime + 0.5f;
-            Vector3 supportDelta = keepSupportTarget ? probePosition - GetSupportPoint(state) : Vector3.zero;
-            float supportDrift = keepSupportTarget
-                ? Vector3.ProjectOnPlane(supportDelta, GetSupportNormal(state)).magnitude
-                : 0f;
+            string sampleMethod = useFallback ? "fallback" :
+                hasGroundSample ? (sample.usedCapsuleCast ? "capsule" : "ray") : "miss";
             Debug.Log($"[HorseGroundFootIK Sample:{name}] footIndex={index}, foot={foot.name}, " +
-                      $"phase={state.phase}, candidate={candidate}, allowGroundIK={allowGroundIK}, " +
+                      $"allowGroundIK={allowGroundIK}, " +
                       $"samples={(hasGroundSample ? sample.sampleCount : 0)}, " +
-                      $"sampleMethod={(hasGroundSample ? (sample.usedSphereCast ? "sphere" : "ray") : "miss")}, " +
+                      $"samplingQuality={samplingQuality}, " +
+                      $"sampleMethod={sampleMethod}, " +
                       $"rayHits={sample.rayHitCount}, validRays={sample.validRayCount}, " +
-                      $"sphereHit={sample.sphereHit}, sphereValid={sample.sphereValid}, " +
+                      $"capsuleHit={sample.capsuleHit}, capsuleValid={sample.capsuleValid}, " +
                       $"groundMask={groundMask.value}, rayStartHeight={rayStartHeight:F3}, rayLength={rayLength:F3}, " +
-                      $"rayOrigin={(probePosition + GetCharacterUp() * rayStartHeight):F3}, " +
-                      $"rayEnd={(probePosition + GetCharacterUp() * (rayStartHeight - rayLength)):F3}, " +
+                      $"probePrediction={probePrediction:F3}, " +
+                      $"rayOrigin={(probePosition + GetCharacterUp() * rayStartHeight + (samplingQuality == GroundSampleQuality.Fastest ? probePrediction : Vector3.zero)):F3}, " +
+                      $"rayEnd={(probePosition + GetCharacterUp() * (rayStartHeight - rayLength) + (samplingQuality == GroundSampleQuality.Fastest ? probePrediction : Vector3.zero)):F3}, " +
                       $"center={FormatHit(sample.hitCenter, sample.centerHit, sample.validCenter)}, " +
                       $"front={FormatHit(sample.hitFront, sample.frontHit, sample.validFront)}, " +
-                      $"back={FormatHit(sample.hitBack, sample.backHit, sample.validBack)}, " +
-                      $"sphere={FormatHit(sample.sphereHit, sample.sphereHitInfo, sample.sphereValid)}, " +
+                      $"side={FormatHit(sample.hitSide, sample.sideHit, sample.validSide)}, " +
+                      $"capsule={FormatHit(sample.capsuleHit, sample.capsuleHitInfo, sample.capsuleValid)}, " +
                       $"distance={(hasGroundSample ? sample.distance : float.PositiveInfinity):F3}, " +
-                      $"withinGroundDistance={withinGroundDistance}, " +
-                      $"withinContactDistance={withinContactDistance}, " +
-                      $"separatingSpeedLimit={separatingSpeedLimit:F3}, " +
-                      $"separatingDistance={separatingDistance:F4}, " +
-                      $"penetrationEmergency={penetrationEmergency}, " +
-                      $"separatingSpeedAllowed={separatingSpeedAllowed}, " +
-                      $"candidateTargetReachable={candidateTargetReachable}, " +
+                      $"sampleUsable={sampleUsable}, rootGrounded={rootGrounded}, fallback={useFallback}, " +
+                      $"correctionActive={applyGroundCorrection}, " +
+                      $"verticalSpeed={verticalProbeSpeed:F3}, " +
+                      $"limitedFootPitch={groundPitch:F1}, limitedFootRoll={groundRoll:F1}, " +
+                      $"distanceWeight={distanceWeight:F2}, maxCorrection={maxGroundCorrectionDistance:F3}, " +
+                      $"proximityWeight={proximityWeight:F2}, " +
+                      $"targetReach={targetReachDistance:F3}/{maximumLegReach:F3}, " +
+                      $"reachExcess={legReachExcess:F3}, " +
+                      $"legRootRotation={legRootRotationAngle:F1}deg, " +
                       $"samplePoint={(hasGroundSample ? sample.point.ToString("F3") : "n/a")}, " +
                       $"sampleNormal={(hasGroundSample ? sample.normal.ToString("F3") : "n/a")}, " +
-                      $"candidateCorrection={candidateCorrection:F3}, " +
-                      $"separatingSpeed={separatingSpeed:F3}, blend={state.ikBlend:F2}, " +
-                      $"poseVersion={poseVersion}, probeDeltaTime={probeSampleDeltaTime:F4}, " +
+                      $"appliedCorrection={state.groundCorrection:F3}, " +
+                      "supportLocked=False, " +
+                      $"poseVersion={poseVersion}, probeDeltaTime={sampleDeltaTime:F4}, " +
                       $"probe={probePosition:F3}, animLeg3={fallback:F3}, " +
-                      $"supportPoint={(keepSupportTarget ? GetSupportPoint(state).ToString("F3") : "n/a")}, " +
-                      $"supportDrift={supportDrift:F3}, " +
-                      $"groundCorrection={(keepSupportTarget ? state.supportCorrection.ToString("F3") : "n/a")}, " +
+                      $"groundCorrection={state.groundCorrection:F3}, " +
+                      "supportPoint=n/a, supportDrift=0.000, " +
                       $"offset={targetOffset:F3}, targetWriteStep={targetWriteStep:F4}, " +
-                      $"maxTargetWriteStep={state.maxTargetWriteStep:F4}, " +
-                      $"maxTargetWritePhase={state.maxTargetWritePhase}, " +
                       $"targetCommand={foot.AnimationJobIKTargetPosition:F3}, targetScene={foot.IKTarget.position:F3}, " +
                       $"target={finalTargetPosition:F3}, constraintFound={ikConstraint != null}, " +
                       $"constraintWeight={effectiveWeight:F2}", this);
-            state.maxTargetWriteStep = 0f;
         }
 
         state.previousTargetPosition = finalTargetPosition;
         state.hasPreviousTarget = true;
 
-        LogDiagnostic($"foot[{index}] reader={foot.name}, phase={state.phase}, " +
+        LogDiagnostic($"foot[{index}] reader={foot.name}, " +
                       $"samples={(hasGroundSample ? sample.sampleCount : 0)}, " +
                       $"rayHit={hasGroundSample}, " +
                       $"distance={(hasGroundSample ? sample.distance : float.PositiveInfinity):F3}, " +
-                      $"separatingSpeed={separatingSpeed:F3}, blend={state.ikBlend:F2}, " +
                       $"target={finalTargetPosition:F3}, weight={effectiveWeight:F2}, " +
                       $"mask={groundMask.value}");
     }
 
-    private void UpdateContactState(ref FootRuntimeState state, HorseFootPoseReader foot,
-        Vector3 fallback, Vector3 probePosition, bool hasGroundSample, GroundSample sample,
-        bool candidate, bool penetrationEmergency, bool allowGroundIK, Vector3 targetOffset,
-        float deltaTime)
-    {
-        if (state.phase == FootContactPhase.Release && hasGroundSample &&
-            sample.distance > Mathf.Max(singleRayContactDistance, footHeight))
-        {
-            state.hasLiftedSinceRelease = true;
-        }
-
-        if (!allowGroundIK)
-        {
-            state.phase = state.ikBlend > 0f ? FootContactPhase.Release : FootContactPhase.Swing;
-            state.candidateTime = 0f;
-            state.lostGroundTime = 0f;
-            state.liftoffTime = 0f;
-            ClearSupport(ref state);
-        }
-        else if (penetrationEmergency &&
-                 (state.phase == FootContactPhase.Swing || state.phase == FootContactPhase.ContactCandidate))
-        {
-            SetSupport(ref state, sample, fallback, targetOffset, probePosition);
-            state.phase = FootContactPhase.Stance;
-            state.candidateTime = 0f;
-            state.lostGroundTime = 0f;
-            state.liftoffTime = 0f;
-        }
-        else
-        {
-            switch (state.phase)
-            {
-                case FootContactPhase.Swing:
-                    if (candidate)
-                    {
-                        state.phase = FootContactPhase.ContactCandidate;
-                        state.candidateTime = deltaTime;
-                    }
-                    break;
-
-                case FootContactPhase.ContactCandidate:
-                    if (!candidate)
-                    {
-                        state.phase = FootContactPhase.Swing;
-                        state.candidateTime = 0f;
-                    }
-                    else
-                    {
-                        state.candidateTime += deltaTime;
-                        if (state.candidateTime >= contactConfirmTime)
-                        {
-                            SetSupport(ref state, sample, fallback, targetOffset, probePosition);
-                            state.phase = FootContactPhase.Stance;
-                            state.lostGroundTime = 0f;
-                            state.liftoffTime = 0f;
-                        }
-                    }
-                    break;
-
-                case FootContactPhase.Stance:
-                {
-                    Vector3 supportPoint = GetSupportPoint(state);
-                    Vector3 supportNormal = GetSupportNormal(state);
-                    Vector3 supportDelta = probePosition - supportPoint;
-                    float distanceToSupport = Vector3.Dot(supportDelta, supportNormal);
-                    float stanceDrift = Vector3.ProjectOnPlane(supportDelta, supportNormal).magnitude;
-                    bool nearSurface = hasGroundSample &&
-                                       sample.distance >= -maxGroundDistance &&
-                                       sample.distance <= Mathf.Max(singleRayContactDistance, footHeight);
-                    bool reachable = IsTargetReachable(foot, GetSupportIKTargetPosition(state, footHeight));
-
-                    state.lostGroundTime = nearSurface && reachable
-                        ? 0f
-                        : state.lostGroundTime + deltaTime;
-                    // Vertical animation velocity can spike while the sampled foot still penetrates the ground.
-                    bool separating = distanceToSupport > groundExitDistance;
-                    state.liftoffTime = separating ? state.liftoffTime + deltaTime : 0f;
-
-                    if (state.lostGroundTime >= contactLostGraceTime ||
-                        state.liftoffTime >= liftoffConfirmTime || !reachable)
-                    {
-                        state.phase = FootContactPhase.Release;
-                        state.hasLiftedSinceRelease = false;
-                    }
-                    else if (stanceDrift > maxStanceDrift)
-                    {
-                        state.phase = FootContactPhase.Release;
-                        state.hasLiftedSinceRelease = false;
-                    }
-                    break;
-                }
-
-                case FootContactPhase.Release:
-                    if (state.ikBlend <= 0.001f && state.hasLiftedSinceRelease)
-                    {
-                        ClearSupport(ref state);
-                        state.hasLiftedSinceRelease = false;
-                        if (candidate)
-                        {
-                            state.phase = FootContactPhase.ContactCandidate;
-                            state.candidateTime = deltaTime;
-                        }
-                        else
-                        {
-                            state.phase = FootContactPhase.Swing;
-                        }
-                    }
-                    break;
-            }
-        }
-
-        float targetBlend = state.phase == FootContactPhase.Stance ? 1f : 0f;
-        state.ikBlend = Mathf.MoveTowards(state.ikBlend, targetBlend, ikBlendSpeed * deltaTime);
-    }
-
-    private bool TryGetGroundSample(Vector3 probePosition, out GroundSample sample)
+    private bool TryGetGroundSample(Vector3 probePosition, Vector3 prediction, out GroundSample sample)
     {
         sample = default;
         Vector3 up = GetCharacterUp();
@@ -606,127 +502,142 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         if (forward.sqrMagnitude < 0.0001f)
             forward = Vector3.ProjectOnPlane(Vector3.forward, up);
         forward.Normalize();
+        Vector3 right = Vector3.ProjectOnPlane(horse ? horse.transform.right : transform.right, up).normalized;
+        if (right.sqrMagnitude < 0.0001f)
+            right = Vector3.Cross(up, forward).normalized;
 
         Vector3 origin = probePosition + up * rayStartHeight;
-        Vector3 forwardOffset = forward * groundProbeHalfLength;
-        bool hitCenter = Physics.Raycast(origin, -up, out RaycastHit centerHit,
+        Vector3 centerOrigin = origin +
+                               (samplingQuality == GroundSampleQuality.Fastest ? prediction : Vector3.zero);
+        sample.hitCenter = Physics.Raycast(centerOrigin, -up, out sample.centerHit,
             rayLength, groundMask, QueryTriggerInteraction.Ignore);
-        bool hitFront = Physics.Raycast(origin + forwardOffset, -up, out RaycastHit frontHit,
-            rayLength, groundMask, QueryTriggerInteraction.Ignore);
-        bool hitBack = Physics.Raycast(origin - forwardOffset, -up, out RaycastHit backHit,
-            rayLength, groundMask, QueryTriggerInteraction.Ignore);
+        sample.validCenter = sample.hitCenter && IsValidGroundHit(sample.centerHit, up);
+        sample.rayHitCount = sample.hitCenter ? 1 : 0;
+        sample.validRayCount = sample.validCenter ? 1 : 0;
 
-        sample.hitCenter = hitCenter;
-        sample.hitFront = hitFront;
-        sample.hitBack = hitBack;
-        sample.centerHit = centerHit;
-        sample.frontHit = frontHit;
-        sample.backHit = backHit;
-
-        bool validCenter = hitCenter && IsValidGroundHit(centerHit, up);
-        bool validFront = hitFront && IsValidGroundHit(frontHit, up);
-        bool validBack = hitBack && IsValidGroundHit(backHit, up);
-        sample.validCenter = validCenter;
-        sample.validFront = validFront;
-        sample.validBack = validBack;
-        sample.rayHitCount = (hitCenter ? 1 : 0) + (hitFront ? 1 : 0) + (hitBack ? 1 : 0);
-        sample.validRayCount = (validCenter ? 1 : 0) + (validFront ? 1 : 0) + (validBack ? 1 : 0);
-
-        RaycastHit first = default;
-        RaycastHit second = default;
-        bool hasPair = false;
-        bool bestPairHasCenter = false;
-        float bestHeightSpread = float.PositiveInfinity;
-
-        ConsiderPair(validCenter, centerHit, validFront, frontHit, up,
-            true, ref first, ref second, ref hasPair, ref bestPairHasCenter, ref bestHeightSpread);
-        ConsiderPair(validCenter, centerHit, validBack, backHit, up,
-            true, ref first, ref second, ref hasPair, ref bestPairHasCenter, ref bestHeightSpread);
-        ConsiderPair(validFront, frontHit, validBack, backHit, up,
-            false, ref first, ref second, ref hasPair, ref bestPairHasCenter, ref bestHeightSpread);
-
-        if (hasPair)
+        if (samplingQuality == GroundSampleQuality.Fastest)
         {
-            bool sameSupport = first.collider == second.collider;
-            if (bestPairHasCenter)
-            {
-                sample.point = centerHit.point;
-                sample.normal = centerHit.normal;
-                sample.collider = centerHit.collider;
-            }
-            else if (sameSupport)
-            {
-                sample.point = (first.point + second.point) * 0.5f;
-                sample.normal = (first.normal + second.normal).normalized;
-                sample.collider = first.collider;
-            }
-            else
-            {
-                RaycastHit nearest = Vector3.Dot(probePosition - first.point, up) <=
-                                     Vector3.Dot(probePosition - second.point, up) ? first : second;
-                sample.point = nearest.point;
-                sample.normal = nearest.normal;
-                sample.collider = nearest.collider;
-            }
-            sample.sampleCount = 2;
-            sample.distance = Vector3.Dot(probePosition - sample.point, up);
-            return true;
+            if (sample.validCenter)
+                SetSampleFromHit(ref sample, sample.centerHit, probePosition, up, 1);
+            return sample.validCenter;
         }
 
-        float centerDistance = validCenter
-            ? Vector3.Dot(probePosition - centerHit.point, up)
-            : float.PositiveInfinity;
-        if (validCenter && Mathf.Abs(centerDistance) <= Mathf.Max(singleRayContactDistance, maxGroundDistance))
+        if (samplingQuality == GroundSampleQuality.Simple)
         {
-            sample.point = centerHit.point;
-            sample.normal = centerHit.normal;
-            sample.collider = centerHit.collider;
-            sample.sampleCount = 1;
-            sample.distance = centerDistance;
-            return true;
-        }
+            sample.hitFront = Physics.Raycast(origin + forward * groundProbeHalfLength + prediction, -up,
+                out sample.frontHit, rayLength, groundMask, QueryTriggerInteraction.Ignore);
+            sample.hitSide = Physics.Raycast(origin + right * (groundProbeRadius * 0.5f), -up,
+                out sample.sideHit, rayLength, groundMask, QueryTriggerInteraction.Ignore);
+            sample.validFront = sample.hitFront && IsValidGroundHit(sample.frontHit, up);
+            sample.validSide = sample.hitSide && IsValidGroundHit(sample.sideHit, up);
+            sample.rayHitCount += (sample.hitFront ? 1 : 0) + (sample.hitSide ? 1 : 0);
+            sample.validRayCount += (sample.validFront ? 1 : 0) + (sample.validSide ? 1 : 0);
 
-        bool hitSphere = Physics.SphereCast(origin, groundProbeRadius, -up, out RaycastHit sphereHit,
-            rayLength, groundMask, QueryTriggerInteraction.Ignore);
-        sample.sphereHit = hitSphere;
-        sample.sphereHitInfo = sphereHit;
-        sample.sphereValid = hitSphere && IsValidGroundHit(sphereHit, up);
-        if (sample.sphereValid)
-        {
-            float sphereDistance = Vector3.Dot(probePosition - sphereHit.point, up);
-            if (Mathf.Abs(sphereDistance) <= maxGroundDistance)
+            if (sample.validCenter && sample.validFront && sample.validSide &&
+                IsConsistentGroundTriangle(sample.centerHit, sample.frontHit, sample.sideHit,
+                    up, out Vector3 planeNormal))
             {
-                sample.point = sphereHit.point;
-                sample.normal = sphereHit.normal;
-                sample.collider = sphereHit.collider;
-                sample.sampleCount = 1;
-                sample.distance = sphereDistance;
-                sample.usedSphereCast = true;
+                sample.point = sample.centerHit.point;
+                sample.normal = planeNormal;
+                sample.collider = sample.centerHit.collider;
+                sample.sampleCount = 3;
+                sample.distance = Vector3.Dot(probePosition - sample.point, up);
                 return true;
             }
+
+            if (sample.validCenter)
+            {
+                SetSampleFromHit(ref sample, sample.centerHit, probePosition, up, 1);
+                return true;
+            }
+
+            RaycastHit fallbackHit = default;
+            bool hasFallback = false;
+            float fallbackDistance = float.PositiveInfinity;
+            ConsiderRayFallback(sample.validFront, sample.frontHit, probePosition, up,
+                ref fallbackHit, ref hasFallback, ref fallbackDistance);
+            ConsiderRayFallback(sample.validSide, sample.sideHit, probePosition, up,
+                ref fallbackHit, ref hasFallback, ref fallbackDistance);
+            if (hasFallback)
+                SetSampleFromHit(ref sample, fallbackHit, probePosition, up, 1);
+            return hasFallback;
+        }
+
+        Vector3 capsuleStart = origin + forward * groundProbeHalfLength;
+        Vector3 capsuleEnd = capsuleStart + prediction;
+        sample.capsuleHit = Physics.CapsuleCast(capsuleStart, capsuleEnd, groundProbeRadius,
+            -up, out sample.capsuleHitInfo, rayLength, groundMask, QueryTriggerInteraction.Ignore);
+        sample.capsuleValid = sample.capsuleHit && IsValidGroundHit(sample.capsuleHitInfo, up);
+        if (sample.capsuleValid)
+        {
+            float capsuleDistance = Vector3.Dot(probePosition - sample.capsuleHitInfo.point, up);
+            if (Mathf.Abs(capsuleDistance) <= maxGroundDistance || !sample.validCenter)
+            {
+                SetSampleFromHit(ref sample, sample.capsuleHitInfo, probePosition, up, 1, true);
+                return true;
+            }
+        }
+
+        if (sample.validCenter)
+        {
+            SetSampleFromHit(ref sample, sample.centerHit, probePosition, up, 1);
+            return true;
+        }
+
+        if (sample.capsuleValid)
+        {
+            SetSampleFromHit(ref sample, sample.capsuleHitInfo, probePosition, up, 1, true);
+            return true;
         }
 
         return false;
     }
 
-    private void ConsiderPair(bool validA, RaycastHit hitA, bool validB, RaycastHit hitB,
-        Vector3 up, bool containsCenter, ref RaycastHit bestA, ref RaycastHit bestB,
-        ref bool hasPair, ref bool bestContainsCenter, ref float bestSpread)
+    private bool IsConsistentGroundTriangle(RaycastHit center, RaycastHit front, RaycastHit side,
+        Vector3 up, out Vector3 normal)
     {
-        if (!validA || !validB)
+        normal = Vector3.Cross(front.point - center.point, side.point - center.point).normalized;
+        if (Vector3.Dot(normal, up) < 0f)
+            normal = -normal;
+        if (normal.sqrMagnitude < 0.0001f || Vector3.Angle(normal, up) > maxGroundSlopeAngle)
+            return false;
+
+        float centerFrontHeight = Mathf.Abs(Vector3.Dot(center.point - front.point, up));
+        float centerSideHeight = Mathf.Abs(Vector3.Dot(center.point - side.point, up));
+        float frontSideHeight = Mathf.Abs(Vector3.Dot(front.point - side.point, up));
+        if (Mathf.Max(centerFrontHeight, Mathf.Max(centerSideHeight, frontSideHeight)) >
+            maxGroundSampleHeightDifference)
+            return false;
+
+        return Vector3.Angle(center.normal, front.normal) <= maxGroundSampleNormalAngle &&
+               Vector3.Angle(center.normal, side.normal) <= maxGroundSampleNormalAngle &&
+               Vector3.Angle(front.normal, side.normal) <= maxGroundSampleNormalAngle;
+    }
+
+    private static void ConsiderRayFallback(bool valid, RaycastHit hit, Vector3 probePosition,
+        Vector3 up, ref RaycastHit bestHit, ref bool hasBest, ref float bestDistance)
+    {
+        if (!valid)
             return;
 
-        float heightSpread = Mathf.Abs(Vector3.Dot(hitA.point - hitB.point, up));
-        float normalDifference = Vector3.Angle(hitA.normal, hitB.normal);
-        if (heightSpread > maxGroundSampleHeightDifference ||
-            normalDifference > maxGroundSampleNormalAngle || heightSpread >= bestSpread)
+        float distance = Mathf.Abs(Vector3.Dot(probePosition - hit.point, up));
+        if (distance >= bestDistance)
             return;
 
-        bestA = hitA;
-        bestB = hitB;
-        bestSpread = heightSpread;
-        hasPair = true;
-        bestContainsCenter = containsCenter;
+        bestHit = hit;
+        bestDistance = distance;
+        hasBest = true;
+    }
+
+    private static void SetSampleFromHit(ref GroundSample sample, RaycastHit hit,
+        Vector3 probePosition, Vector3 up, int sampleCount, bool usedCapsuleCast = false)
+    {
+        sample.point = hit.point;
+        sample.normal = hit.normal;
+        sample.collider = hit.collider;
+        sample.sampleCount = sampleCount;
+        sample.distance = Vector3.Dot(probePosition - hit.point, up);
+        sample.usedCapsuleCast = usedCapsuleCast;
     }
 
     private bool IsValidGroundHit(RaycastHit hit, Vector3 up)
@@ -752,78 +663,6 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                $"angle={normalAngle:F1},point={hitInfo.point:F3},normal={hitInfo.normal:F3}";
     }
 
-    private bool IsTargetReachable(HorseFootPoseReader foot, Vector3 targetPosition)
-    {
-        Transform leg1 = foot.Leg1Transform;
-        Transform leg2 = foot.Leg2Transform;
-        Transform leg3 = foot.Leg3Transform;
-        if (!leg1 || !leg2 || !leg3)
-            return false;
-
-        float upperLength = Vector3.Distance(leg1.position, leg2.position);
-        float lowerLength = Vector3.Distance(leg2.position, leg3.position);
-        if (upperLength <= 0.0001f || lowerLength <= 0.0001f)
-            return true;
-
-        float margin = Mathf.Min(legReachMargin, Mathf.Min(upperLength, lowerLength) * 0.5f);
-        float distance = Vector3.Distance(leg1.position, targetPosition);
-        float minReach = Mathf.Abs(upperLength - lowerLength) + margin;
-        float maxReach = upperLength + lowerLength - margin;
-        return distance >= minReach && distance <= maxReach;
-    }
-
-    private Vector3 GetGroundCorrection(Vector3 probePosition, GroundSample sample)
-    {
-        Vector3 correction = sample.point + sample.normal * footHeight - probePosition;
-        return Vector3.ClampMagnitude(correction, maxGroundCorrectionDistance);
-    }
-
-    private void SetSupport(ref FootRuntimeState state, GroundSample sample, Vector3 fallback,
-        Vector3 targetOffset, Vector3 probePosition)
-    {
-        state.supportWorldPoint = sample.point;
-        state.supportWorldNormal = sample.normal;
-        state.supportCorrection = GetGroundCorrection(probePosition, sample);
-        Vector3 leg3ToFootOffset = fallback + targetOffset - probePosition;
-        state.supportWorldTargetOffset = leg3ToFootOffset;
-        state.hasSupportTarget = true;
-        state.supportTransform = sample.collider ? sample.collider.transform : null;
-        if (state.supportTransform)
-        {
-            state.supportLocalPoint = state.supportTransform.InverseTransformPoint(sample.point);
-            state.supportLocalNormal = state.supportTransform.InverseTransformDirection(sample.normal).normalized;
-            state.supportLocalTargetOffset = state.supportTransform.InverseTransformVector(leg3ToFootOffset);
-        }
-    }
-
-    private static void ClearSupport(ref FootRuntimeState state)
-    {
-        state.supportTransform = null;
-        state.hasSupportTarget = false;
-    }
-
-    private static Vector3 GetSupportPoint(FootRuntimeState state)
-    {
-        return state.supportTransform
-            ? state.supportTransform.TransformPoint(state.supportLocalPoint)
-            : state.supportWorldPoint;
-    }
-
-    private static Vector3 GetSupportNormal(FootRuntimeState state)
-    {
-        return state.supportTransform
-            ? state.supportTransform.TransformDirection(state.supportLocalNormal).normalized
-            : state.supportWorldNormal.sqrMagnitude > 0.0001f ? state.supportWorldNormal : Vector3.up;
-    }
-
-    private Vector3 GetSupportIKTargetPosition(FootRuntimeState state, float surfaceOffset)
-    {
-        Vector3 targetOffset = state.supportTransform
-            ? state.supportTransform.TransformVector(state.supportLocalTargetOffset)
-            : state.supportWorldTargetOffset;
-        return GetSupportPoint(state) + GetSupportNormal(state) * surfaceOffset + targetOffset;
-    }
-
     private void LogDiagnostic(string message)
     {
         if (!debugOnFootIK || Time.unscaledTime < nextDiagnosticTime) return;
@@ -838,6 +677,8 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         Vector3 up = GetCharacterUp();
         Vector3 forward = Vector3.ProjectOnPlane(GetCharacterForward(), up).normalized;
         Vector3 forwardOffset = forward * groundProbeHalfLength;
+        Vector3 right = Vector3.ProjectOnPlane(horse ? horse.transform.right : transform.right, up).normalized;
+        Vector3 sideOffset = right * (groundProbeRadius * 0.5f);
 
         foreach (HorseFootPoseReader foot in feet)
         {
@@ -850,11 +691,19 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
             Gizmos.color = Color.yellow;
             Gizmos.DrawLine(origin, origin - up * rayLength);
-            Gizmos.color = Color.green;
-            Gizmos.DrawWireSphere(origin, groundProbeRadius);
-            Gizmos.DrawWireSphere(origin - up * rayLength, groundProbeRadius);
-            Gizmos.DrawLine(origin + forwardOffset, origin + forwardOffset - up * rayLength);
-            Gizmos.DrawLine(origin - forwardOffset, origin - forwardOffset - up * rayLength);
+            if (samplingQuality == GroundSampleQuality.Simple)
+            {
+                Gizmos.DrawLine(origin + forwardOffset, origin + forwardOffset - up * rayLength);
+                Gizmos.DrawLine(origin + sideOffset, origin + sideOffset - up * rayLength);
+            }
+            else if (samplingQuality == GroundSampleQuality.Best)
+            {
+                Vector3 capsuleOrigin = origin + forwardOffset;
+                Gizmos.color = Color.green;
+                Gizmos.DrawWireSphere(capsuleOrigin, groundProbeRadius);
+                Gizmos.DrawWireSphere(capsuleOrigin - up * rayLength, groundProbeRadius);
+                Gizmos.DrawLine(capsuleOrigin, capsuleOrigin - up * rayLength);
+            }
         }
     }
 }

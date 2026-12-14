@@ -9,20 +9,22 @@ public struct HorseFootPoseReaderData : IAnimationJobData
     [SerializeField] private Transform leg1;
     [SerializeField] private Transform leg2;
     [SerializeField] private Transform leg3;
+    [SerializeField] private Transform legRoot;
     [SerializeField] private Transform foot;
     [SerializeField] private Transform ikTarget;
 
     public Transform Leg1 => leg1;
     public Transform Leg2 => leg2;
     public Transform Leg3 => leg3;
+    public Transform LegRoot => legRoot;
     public Transform Foot => foot;
     public Transform IKTarget => ikTarget;
 
-    bool IAnimationJobData.IsValid() => leg1 && leg2 && leg3 && foot && ikTarget;
+    bool IAnimationJobData.IsValid() => leg1 && leg2 && leg3 && legRoot && foot && ikTarget;
 
     void IAnimationJobData.SetDefaultValues()
     {
-        leg1 = leg2 = leg3 = foot = ikTarget = null;
+        leg1 = leg2 = leg3 = legRoot = foot = ikTarget = null;
     }
 }
 
@@ -40,10 +42,13 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
     public TransformStreamHandle leg1;
     public TransformStreamHandle leg2;
     public TransformStreamHandle leg3;
+    public TransformStreamHandle legRoot;
     public TransformStreamHandle foot;
     public TransformStreamHandle ikTarget;
     public TransformStreamHandle animatorRoot;
     public NativeArray<Vector3> positions;
+    public NativeArray<Quaternion> legRootRotationOffsets;
+    public NativeArray<Quaternion> rotations;
     public NativeArray<HorseFootPoseDebugSnapshot> debugSnapshots;
     public NativeArray<int> processCallCount;
     public NativeArray<float> poseElapsedTime;
@@ -58,7 +63,11 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         poseElapsedTime[0] += stream.deltaTime;
 
         Vector3 leg3WorldPosition = leg3.GetPosition(stream);
+        Vector3 leg1WorldPosition = leg1.GetPosition(stream);
+        Vector3 leg2WorldPosition = leg2.GetPosition(stream);
         Vector3 footWorldPosition = foot.GetPosition(stream);
+        rotations[0] = leg3.GetRotation(stream);
+        rotations[1] = foot.GetRotation(stream);
         if (animatorRoot.IsValid(stream))
         {
             Vector3 rootPosition = animatorRoot.GetPosition(stream);
@@ -72,12 +81,18 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
             positions[0] = leg3WorldPosition;
             positions[1] = footWorldPosition;
         }
+        positions[3] = leg1WorldPosition;
+        positions[4] = leg2WorldPosition;
 
         if (ikTarget.IsValid(stream))
         {
+            if (legRoot.IsValid(stream) && legRootRotationOffsets.IsCreated)
+                legRoot.SetRotation(stream, legRootRotationOffsets[0] * legRoot.GetRotation(stream));
+
             float weight = jobWeight.Get(stream);
             Vector3 animatedTargetPosition = Vector3.Lerp(ikTarget.GetPosition(stream), leg3WorldPosition, weight);
             ikTarget.SetPosition(stream, Vector3.Lerp(animatedTargetPosition, positions[2], weight));
+            ikTarget.SetRotation(stream, rotations[2]);
             positions[2] = ikTarget.GetPosition(stream);
         }
 
@@ -125,10 +140,13 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
             leg1 = animator.BindStreamTransform(data.Leg1),
             leg2 = animator.BindStreamTransform(data.Leg2),
             leg3 = animator.BindStreamTransform(data.Leg3),
+            legRoot = animator.BindStreamTransform(data.LegRoot),
             foot = animator.BindStreamTransform(data.Foot),
             ikTarget = animator.BindStreamTransform(data.IKTarget),
             animatorRoot = animator.BindStreamTransform(animator.transform),
             positions = reader.Output,
+            legRootRotationOffsets = reader.LegRootRotationOffsets,
+            rotations = reader.Rotations,
             debugSnapshots = reader.DebugSnapshots,
             processCallCount = reader.ProcessCallCount,
             poseElapsedTime = reader.PoseElapsedTime
@@ -139,6 +157,10 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
     {
         if (job.positions.IsCreated)
             job.positions.Dispose();
+        if (job.legRootRotationOffsets.IsCreated)
+            job.legRootRotationOffsets.Dispose();
+        if (job.rotations.IsCreated)
+            job.rotations.Dispose();
         if (job.debugSnapshots.IsCreated)
             job.debugSnapshots.Dispose();
         if (job.processCallCount.IsCreated)
@@ -152,6 +174,8 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
 public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFootPoseReaderData, HorseFootPoseReaderJobBinder>
 {
     private NativeArray<Vector3> output;
+    private NativeArray<Quaternion> legRootRotationOffsets;
+    private NativeArray<Quaternion> rotations;
     private NativeArray<HorseFootPoseDebugSnapshot> debugSnapshots;
     private NativeArray<int> processCallCount;
     private NativeArray<float> poseElapsedTime;
@@ -164,11 +188,14 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
     private Transform animationRoot;
 
     internal NativeArray<Vector3> Output => output;
+    internal NativeArray<Quaternion> LegRootRotationOffsets => legRootRotationOffsets;
+    internal NativeArray<Quaternion> Rotations => rotations;
     internal NativeArray<HorseFootPoseDebugSnapshot> DebugSnapshots => debugSnapshots;
     internal NativeArray<int> ProcessCallCount => processCallCount;
     internal NativeArray<float> PoseElapsedTime => poseElapsedTime;
 
     public Transform Leg3Transform => data.Leg3;
+    public Transform LegRootTransform => data.LegRoot;
     public Transform Leg1Transform => data.Leg1;
     public Transform Leg2Transform => data.Leg2;
     public Transform FootTransform => data.Foot;
@@ -201,10 +228,22 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
     public Vector3 SampledLeg3Position => HasSampledPose
         ? (AnimationRoot ? AnimationRoot.TransformPoint(output[0]) : output[0])
         : data.Leg3.position;
+    public Vector3 SampledLeg1Position => HasSampledPose && output.Length > 3
+        ? output[3]
+        : data.Leg1.position;
+    public Vector3 SampledLeg2Position => HasSampledPose && output.Length > 4
+        ? output[4]
+        : data.Leg2.position;
     public Vector3 SampledFootPosition => HasSampledPose
         ? (AnimationRoot ? AnimationRoot.TransformPoint(output[1]) : output[1])
         : data.Foot.position;
+    public Quaternion SampledLeg3Rotation => HasSampledPose && rotations.IsCreated
+        ? rotations[0]
+        : data.Leg3.rotation;
     public Vector3 AnimationJobIKTargetPosition => output.IsCreated ? output[2] : Vector3.zero;
+    public Quaternion AnimationJobLegRootRotationOffset => legRootRotationOffsets.IsCreated
+        ? legRootRotationOffsets[0]
+        : Quaternion.identity;
 
     private HorseGroundFootIK DebugController
     {
@@ -222,10 +261,19 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
 
     internal void InitializeOutput()
     {
-        if (output.IsCreated && output.Length != 3)
+        if (output.IsCreated && output.Length != 5)
             output.Dispose();
         if (!output.IsCreated)
-            output = new NativeArray<Vector3>(3, Allocator.Persistent);
+            output = new NativeArray<Vector3>(5, Allocator.Persistent);
+        if (!legRootRotationOffsets.IsCreated)
+        {
+            legRootRotationOffsets = new NativeArray<Quaternion>(1, Allocator.Persistent);
+            legRootRotationOffsets[0] = Quaternion.identity;
+        }
+        if (rotations.IsCreated && rotations.Length != 3)
+            rotations.Dispose();
+        if (!rotations.IsCreated)
+            rotations = new NativeArray<Quaternion>(3, Allocator.Persistent);
         if (!debugSnapshots.IsCreated)
             debugSnapshots = new NativeArray<HorseFootPoseDebugSnapshot>(4, Allocator.Persistent);
         if (processCallCount.IsCreated && processCallCount.Length != 3)
@@ -239,6 +287,7 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
         }
 
         output[2] = data.IKTarget.position;
+        rotations[2] = data.IKTarget.rotation;
     }
 
     internal void SetGroundIKTargetPosition(Vector3 position)
@@ -252,12 +301,25 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
         targetWriteFrame = Time.frameCount;
     }
 
+    internal void SetGroundLegRootRotationOffset(Quaternion rotationOffset)
+    {
+        if (legRootRotationOffsets.IsCreated)
+            legRootRotationOffsets[0] = rotationOffset;
+    }
+
+    internal void SetGroundIKTargetRotation(Quaternion rotation)
+    {
+        if (rotations.IsCreated)
+            rotations[2] = rotation;
+    }
+
     private void OnEnable()
     {
         if (DebugOnPoseReader)
             Debug.Log($"[HorseFootPoseReader:{name}#{GetInstanceID()}] OnEnable, active={isActiveAndEnabled}, " +
                       $"dataValid={IsValid()}, bindings=[leg1={(data.Leg1 ? data.Leg1.name : "null")}, " +
                       $"leg2={(data.Leg2 ? data.Leg2.name : "null")}, leg3={(data.Leg3 ? data.Leg3.name : "null")}, " +
+                      $"legRoot={(data.LegRoot ? data.LegRoot.name : "null")}, " +
                       $"foot={(data.Foot ? data.Foot.name : "null")}, " +
                       $"ikTarget={(data.IKTarget ? data.IKTarget.name : "null")}]", this);
     }
@@ -273,12 +335,32 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
             float tipError = data.Leg3 && data.IKTarget
                 ? Vector3.Distance(data.Leg3.position, data.IKTarget.position)
                 : float.NaN;
+            float upperLength = data.Leg1 && data.Leg2
+                ? Vector3.Distance(data.Leg1.position, data.Leg2.position)
+                : float.NaN;
+            float lowerLength = data.Leg2 && data.Leg3
+                ? Vector3.Distance(data.Leg2.position, data.Leg3.position)
+                : float.NaN;
+            float targetDistance = data.Leg1 && data.IKTarget
+                ? Vector3.Distance(data.Leg1.position, data.IKTarget.position)
+                : float.NaN;
+            float minReach = Mathf.Abs(upperLength - lowerLength);
+            float maxReach = upperLength + lowerLength;
+            bool targetReachable = targetDistance >= minReach && targetDistance <= maxReach;
+            float solverWeight = IKConstraint ? IKConstraint.weight : float.NaN;
             Debug.Log($"[HorseFootIK Timing:{name}#{GetInstanceID()}] frame={Time.frameCount}, " +
                       $"targetWriteVersion={writtenVersion}, jobConsumedVersion={consumedVersion}, " +
                       $"jobCalls={timingJobCalls}, targetWriteFrame={targetWriteFrame}, " +
                       $"targetStream={(output.IsCreated ? output[2].ToString("F3") : "n/a")}, " +
                       $"targetScene={(data.IKTarget ? data.IKTarget.position.ToString("F3") : "missing")}, " +
+                      $"legRootScene={(data.LegRoot ? data.LegRoot.position.ToString("F3") : "missing")}, " +
+                      $"leg1Scene={(data.Leg1 ? data.Leg1.position.ToString("F3") : "missing")}, " +
+                      $"leg2Scene={(data.Leg2 ? data.Leg2.position.ToString("F3") : "missing")}, " +
                       $"leg3Scene={(data.Leg3 ? data.Leg3.position.ToString("F3") : "missing")}, " +
+                      $"upperLength={upperLength:F3}m, lowerLength={lowerLength:F3}m, " +
+                      $"targetDistance={targetDistance:F3}m, reachRange={minReach:F3}-{maxReach:F3}m, " +
+                      $"targetReachable={targetReachable}, solverWeight={solverWeight:F2}, " +
+                      $"legRootRotation={Quaternion.Angle(Quaternion.identity, AnimationJobLegRootRotationOffset):F1}deg, " +
                       $"tipTargetError={tipError:F4}m, {GetRigBuilderState()}", this);
         }
 
