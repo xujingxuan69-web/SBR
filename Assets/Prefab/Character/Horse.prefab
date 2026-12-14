@@ -2327,11 +2327,14 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   player: {fileID: 4012138628122119775}
   modelRoot: {fileID: 7350000000000000002}
+  pelvisRoot: {fileID: 8392473769438560466}
   groundFootIK: {fileID: 8404936483162223579}
   groundRotationRatio: 5
   maxRotationAngle: 45
+  pelvisRotationRatio: 5
+  maxPelvisRotationAngle: 15
   groundHeightSharpness: 5
-  maxGroundHeightOffset: 0.25
+  maxGroundHeightOffset: 0.5
   debugBodyPitch: 0
   bodyPitchDebugInterval: 0.25
   bodyPitchJumpLogThreshold: 2

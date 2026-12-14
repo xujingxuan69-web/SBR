@@ -6,21 +6,28 @@ public class HorseBodyController : MonoBehaviour
 {
     [SerializeField] private Horse player;
     [SerializeField] private Transform modelRoot;
+    [SerializeField, Tooltip("Common skeleton root used as the pelvis compensation pivot for this imported rig.")]
+    private Transform pelvisRoot;
     [SerializeField] private HorseGroundFootIK groundFootIK;
     [SerializeField, Min(0f)] private float groundRotationRatio = 5f;
     [SerializeField, Min(0f)] private float maxRotationAngle = 45f;
+    [SerializeField, Min(0f)] private float pelvisRotationRatio = 5f;
+    [SerializeField, Range(0f, 30f)] private float maxPelvisRotationAngle = 15f;
     [SerializeField, Min(0f), Tooltip("Pelvis height response, using FinalIK-style deltaTime * speed interpolation.")] private float groundHeightSharpness = 5f;
-    [SerializeField, Min(0f)] private float maxGroundHeightOffset = 0.25f;
+    [SerializeField, Min(0f)] private float maxGroundHeightOffset = 0.5f;
     [SerializeField] private bool debugBodyPitch;
     [SerializeField, Min(0.1f)] private float bodyPitchDebugInterval = 0.25f;
     [SerializeField, Min(0f)] private float bodyPitchJumpLogThreshold = 2f;
 
     private KinematicCharacterMotor motor;
     private Vector3 baseModelRootLocalPosition;
+    private Vector3 basePelvisLocalPosition;
+    private Quaternion basePelvisLocalRotation;
     private Vector3 lastGroundNormal = Vector3.up;
     private bool hasGroundNormal;
     private float pitchAngle;
     private float bodyHeightOffset;
+    private float pelvisPitchAngle;
     private float nextBodyPitchDebugTime;
     private float previousDebugPitchAngle;
     private bool hasPreviousDebugPitch;
@@ -36,6 +43,11 @@ public class HorseBodyController : MonoBehaviour
 
         if (modelRoot)
             baseModelRootLocalPosition = modelRoot.localPosition;
+        if (pelvisRoot)
+        {
+            basePelvisLocalPosition = pelvisRoot.localPosition;
+            basePelvisLocalRotation = pelvisRoot.localRotation;
+        }
     }
 
     private void FixedUpdate()
@@ -98,6 +110,25 @@ public class HorseBodyController : MonoBehaviour
         currentRotation = Quaternion.AngleAxis(pitchAngle, currentRight) * currentRotation;
         modelRoot.localRotation = Quaternion.Inverse(player.transform.rotation) * currentRotation;
 
+        float targetPelvisPitch = 0f;
+        if (hasGroundContext && !isAirborneState && groundFootIK &&
+            groundFootIK.TryGetBodyPelvisPitch(out float groundedPelvisPitch))
+            targetPelvisPitch = groundedPelvisPitch;
+        targetPelvisPitch = Mathf.Clamp(targetPelvisPitch, -maxPelvisRotationAngle,
+            maxPelvisRotationAngle);
+        pelvisPitchAngle = Mathf.LerpAngle(pelvisPitchAngle, targetPelvisPitch,
+            Mathf.Clamp01(Time.fixedDeltaTime * pelvisRotationRatio));
+
+        if (pelvisRoot)
+        {
+            Transform bodyPoseParent = pelvisRoot.parent;
+            Vector3 parentRight = bodyPoseParent
+                ? bodyPoseParent.InverseTransformDirection(currentRight).normalized
+                : currentRight;
+            pelvisRoot.localRotation = Quaternion.AngleAxis(pelvisPitchAngle, parentRight) *
+                                       basePelvisLocalRotation;
+        }
+
         if (debugBodyPitch && (pitchJump || Time.unscaledTime >= nextBodyPitchDebugTime))
         {
             nextBodyPitchDebugTime = Time.unscaledTime + bodyPitchDebugInterval;
@@ -121,8 +152,17 @@ public class HorseBodyController : MonoBehaviour
         float heightBlend = Mathf.Clamp01(Time.fixedDeltaTime * groundHeightSharpness);
         bodyHeightOffset = Mathf.Lerp(bodyHeightOffset, targetHeightOffset, heightBlend);
         Vector3 worldBodyOffset = characterUp * bodyHeightOffset;
-        modelRoot.localPosition = baseModelRootLocalPosition +
-                                  (modelRoot.parent ? modelRoot.parent.InverseTransformVector(worldBodyOffset) : worldBodyOffset);
+        if (pelvisRoot)
+        {
+            Transform bodyPoseParent = pelvisRoot.parent;
+            pelvisRoot.localPosition = basePelvisLocalPosition +
+                                       (bodyPoseParent ? bodyPoseParent.InverseTransformVector(worldBodyOffset) : worldBodyOffset);
+        }
+        else
+        {
+            modelRoot.localPosition = baseModelRootLocalPosition +
+                                      (modelRoot.parent ? modelRoot.parent.InverseTransformVector(worldBodyOffset) : worldBodyOffset);
+        }
 
     }
 

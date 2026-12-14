@@ -262,6 +262,55 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         return true;
     }
 
+    public bool TryGetBodyPelvisPitch(out float targetPitch)
+    {
+        targetPitch = 0f;
+        if (latestBodyFootOffsets == null || latestBodyFootOffsetValid == null ||
+            latestGroundSamplePoints == null || latestGroundSampleValid == null)
+            return false;
+
+        float frontOffset = 0f;
+        float rearOffset = 0f;
+        Vector3 frontPoint = Vector3.zero;
+        Vector3 rearPoint = Vector3.zero;
+        int frontCount = 0;
+        int rearCount = 0;
+        for (int i = 0; i < latestBodyFootOffsets.Length; i++)
+        {
+            if (!latestBodyFootOffsetValid[i] || !latestGroundSampleValid[i])
+                continue;
+
+            if (i < 2)
+            {
+                frontOffset += latestBodyFootOffsets[i];
+                frontPoint += latestGroundSamplePoints[i];
+                frontCount++;
+            }
+            else if (i < 4)
+            {
+                rearOffset += latestBodyFootOffsets[i];
+                rearPoint += latestGroundSamplePoints[i];
+                rearCount++;
+            }
+        }
+
+        if (frontCount == 0 || rearCount == 0)
+            return false;
+
+        frontOffset /= frontCount;
+        rearOffset /= rearCount;
+        frontPoint /= frontCount;
+        rearPoint /= rearCount;
+        Vector3 up = GetCharacterUp();
+        Vector3 forward = Vector3.ProjectOnPlane(GetCharacterForward(), up).normalized;
+        float foreAftDistance = Mathf.Abs(Vector3.Dot(frontPoint - rearPoint, forward));
+        if (foreAftDistance < 0.1f)
+            return false;
+
+        targetPitch = Mathf.Atan2(frontOffset - rearOffset, foreAftDistance) * Mathf.Rad2Deg;
+        return true;
+    }
+
     private Vector3 GetCharacterUp() => horse ? horse.transform.up : transform.up;
     private Vector3 GetCharacterForward() => horse ? horse.transform.forward : transform.forward;
 
