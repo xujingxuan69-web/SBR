@@ -4,6 +4,20 @@ using UnityEngine.Animations.Rigging;
 [DefaultExecutionOrder(10000)]
 public sealed class HorseGroundFootIK : MonoBehaviour
 {
+    public struct BodyHeightOffsetDiagnostics
+    {
+        public Vector4 footOffsets;
+        public int validMask;
+        public int pelvisSourceMask;
+        public float maximumOffset;
+        public float minimumOffset;
+        public float lowerContribution;
+        public float liftContribution;
+        public float unclampedTarget;
+        public float clampedTarget;
+        public bool hasFootOffsets;
+    }
+
     [SerializeField] private HorseFootPoseReader[] feet = new HorseFootPoseReader[4];
     [SerializeField] private Vector3[] ikTargetOffsets = new Vector3[4];
     [SerializeField, Tooltip("Fastest: one ray per foot. Simple: three-point ground plane. Best: one ray plus a predicted capsule cast.")]
@@ -235,7 +249,14 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
     public bool TryGetBodyHeightOffset(float maxOffset, out float targetOffset)
     {
+        return TryGetBodyHeightOffset(maxOffset, out targetOffset, out _);
+    }
+
+    public bool TryGetBodyHeightOffset(float maxOffset, out float targetOffset,
+        out BodyHeightOffsetDiagnostics diagnostics)
+    {
         targetOffset = 0f;
+        diagnostics = default;
         if (footStates == null || latestBodyFootOffsets == null || footStates.Length == 0)
             return false;
 
@@ -248,6 +269,18 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                 continue;
 
             float offset = latestBodyFootOffsets[i];
+            if (i < 4)
+            {
+                diagnostics.footOffsets[i] = offset;
+                diagnostics.validMask |= 1 << i;
+            }
+
+            // GrounderQuadruped translates its pelvis from hind-leg grounding; forelegs
+            // influence body pitch separately through TryGetBodyPelvisPitch.
+            if (i < 2)
+                continue;
+
+            diagnostics.pelvisSourceMask |= 1 << i;
             lowestFootOffset = Mathf.Max(lowestFootOffset, offset);
             highestFootOffset = Mathf.Min(highestFootOffset, offset);
             hasFootOffset = true;
@@ -258,7 +291,15 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
         float lowerOffset = Mathf.Max(0f, lowestFootOffset) * lowerBodyWeight;
         float liftOffset = Mathf.Max(0f, -highestFootOffset) * liftBodyWeight;
-        targetOffset = Mathf.Clamp(-lowerOffset + liftOffset, -maxOffset, maxOffset);
+        float unclampedTarget = -lowerOffset + liftOffset;
+        targetOffset = Mathf.Clamp(unclampedTarget, -maxOffset, maxOffset);
+        diagnostics.maximumOffset = lowestFootOffset;
+        diagnostics.minimumOffset = highestFootOffset;
+        diagnostics.lowerContribution = lowerOffset;
+        diagnostics.liftContribution = liftOffset;
+        diagnostics.unclampedTarget = unclampedTarget;
+        diagnostics.clampedTarget = targetOffset;
+        diagnostics.hasFootOffsets = true;
         return true;
     }
 
@@ -405,6 +446,9 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
         float correctionAlpha = ikBlendSpeed <= 0f ? 1f : ikBlendSpeed * sampleDeltaTime;
         state.groundCorrection = Vector3.Lerp(state.groundCorrection, correction, correctionAlpha);
+        latestBodyFootOffsetValid[index] = sampleUsable && rootGrounded && allowGroundIK;
+        if (latestBodyFootOffsetValid[index])
+            latestBodyFootOffsets[index] = -Vector3.Dot(state.groundCorrection, up);
         if (!state.hasGroundRotationOffset)
         {
             state.groundRotationOffset = Quaternion.identity;
@@ -430,8 +474,6 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         float targetReachDistance = float.NaN;
         float maximumLegReach = float.NaN;
         float legReachExcess = 0f;
-        float remainingVerticalReachExcess = 0f;
-        float targetVerticalDirection = 0f;
         if (applyGroundCorrection && effectiveWeight > 0f &&
             foot.Leg1Transform && foot.Leg2Transform && foot.Leg3Transform)
         {
@@ -463,21 +505,6 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                     }
                 }
             }
-            Vector3 horizontalDelta = Vector3.ProjectOnPlane(targetDelta, up);
-            if (maximumLegReach > 0f && horizontalDelta.sqrMagnitude < maximumLegReach * maximumLegReach)
-            {
-                float reachableVerticalDistance = Mathf.Sqrt(
-                    maximumLegReach * maximumLegReach - horizontalDelta.sqrMagnitude);
-                float verticalDistance = Vector3.Dot(targetDelta, up);
-                targetVerticalDirection = Mathf.Sign(verticalDistance);
-                float verticalReachExcess = Mathf.Max(0f, Mathf.Abs(verticalDistance) - reachableVerticalDistance);
-                remainingVerticalReachExcess = verticalReachExcess;
-            }
-        }
-        if (sampleUsable && effectiveWeight > 0f)
-        {
-            latestBodyFootOffsetValid[index] = true;
-            latestBodyFootOffsets[index] = -targetVerticalDirection * remainingVerticalReachExcess;
         }
         float targetWriteStep = state.hasPreviousTarget
             ? Vector3.Distance(state.previousTargetPosition, finalTargetPosition)
@@ -511,6 +538,9 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                       $"distance={(hasGroundSample ? sample.distance : float.PositiveInfinity):F3}, " +
                       $"sampleUsable={sampleUsable}, rootGrounded={rootGrounded}, fallback={useFallback}, " +
                       $"correctionActive={applyGroundCorrection}, " +
+                      $"requestedCorrection={correction:F3}, " +
+                      $"correctionAlpha={correctionAlpha:F3}, " +
+                      $"correctionGap={(correction - state.groundCorrection):F3}, " +
                       $"verticalSpeed={verticalProbeSpeed:F3}, " +
                       $"limitedFootPitch={groundPitch:F1}, limitedFootRoll={groundRoll:F1}, " +
                       $"distanceWeight={distanceWeight:F2}, maxCorrection={maxGroundCorrectionDistance:F3}, " +

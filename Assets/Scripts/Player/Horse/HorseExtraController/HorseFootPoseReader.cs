@@ -35,6 +35,15 @@ public struct HorseFootPoseDebugSnapshot
     public Vector3 afterPosition;
     public Quaternion afterRotation;
     public int handleValid;
+    public Vector3 postCoreLeg1Position;
+    public float postCoreRequestedTargetDistance;
+    public Vector3 preTwoBoneLeg1Position;
+    public Vector3 preTwoBoneTargetPosition;
+    public float preTwoBoneTargetDistance;
+    public float preTwoBoneUpperLength;
+    public float preTwoBoneLowerLength;
+    public float preTwoBoneMaxReach;
+    public float preTwoBoneReachExcess;
 }
 
 public struct HorseFootPoseReaderJob : IWeightedAnimationJob
@@ -61,6 +70,13 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         processCallCount[0]++;
         processCallCount[2] = processCallCount[1];
         poseElapsedTime[0] += stream.deltaTime;
+
+        // HorsePelvisConstraint runs earlier in this Rig. Capture its effect before this
+        // reader applies the per-leg root rotation and writes the Two Bone target.
+        Vector3 postCoreLeg1Position = leg1.GetPosition(stream);
+        Vector3 requestedTargetPosition = positions[2];
+        float postCoreRequestedTargetDistance =
+            Vector3.Distance(postCoreLeg1Position, requestedTargetPosition);
 
         Vector3 leg3WorldPosition = leg3.GetPosition(stream);
         Vector3 leg1WorldPosition = leg1.GetPosition(stream);
@@ -96,10 +112,36 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
             positions[2] = ikTarget.GetPosition(stream);
         }
 
-        debugSnapshots[0] = ReadAnimatedPose(stream, leg1);
+        HorseFootPoseDebugSnapshot leg1Snapshot = ReadAnimatedPose(stream, leg1);
+        debugSnapshots[0] = leg1Snapshot;
         debugSnapshots[1] = ReadAnimatedPose(stream, leg2);
         debugSnapshots[2] = ReadAnimatedPose(stream, leg3);
         debugSnapshots[3] = ReadAnimatedPose(stream, foot);
+
+        Vector3 preTwoBoneLeg1Position = leg1.GetPosition(stream);
+        Vector3 preTwoBoneLeg2Position = leg2.GetPosition(stream);
+        Vector3 preTwoBoneLeg3Position = leg3.GetPosition(stream);
+        Vector3 preTwoBoneTargetPosition = ikTarget.GetPosition(stream);
+        float upperLength = Vector3.Distance(preTwoBoneLeg1Position, preTwoBoneLeg2Position);
+        float lowerLength = Vector3.Distance(preTwoBoneLeg2Position, preTwoBoneLeg3Position);
+        float targetDistance = Vector3.Distance(preTwoBoneLeg1Position, preTwoBoneTargetPosition);
+        debugSnapshots[0] = new HorseFootPoseDebugSnapshot
+        {
+            beforePosition = leg1Snapshot.beforePosition,
+            beforeRotation = leg1Snapshot.beforeRotation,
+            afterPosition = leg1Snapshot.afterPosition,
+            afterRotation = leg1Snapshot.afterRotation,
+            handleValid = leg1Snapshot.handleValid,
+            postCoreLeg1Position = postCoreLeg1Position,
+            postCoreRequestedTargetDistance = postCoreRequestedTargetDistance,
+            preTwoBoneLeg1Position = preTwoBoneLeg1Position,
+            preTwoBoneTargetPosition = preTwoBoneTargetPosition,
+            preTwoBoneTargetDistance = targetDistance,
+            preTwoBoneUpperLength = upperLength,
+            preTwoBoneLowerLength = lowerLength,
+            preTwoBoneMaxReach = upperLength + lowerLength,
+            preTwoBoneReachExcess = Mathf.Max(0f, targetDistance - upperLength - lowerLength)
+        };
     }
 
     private static Vector3 DivideVector3(Vector3 value, Vector3 divisor)
@@ -348,6 +390,9 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
             float maxReach = upperLength + lowerLength;
             bool targetReachable = targetDistance >= minReach && targetDistance <= maxReach;
             float solverWeight = IKConstraint ? IKConstraint.weight : float.NaN;
+            HorseFootPoseDebugSnapshot streamReach = debugSnapshots.IsCreated
+                ? debugSnapshots[0]
+                : default;
             Debug.Log($"[HorseFootIK Timing:{name}#{GetInstanceID()}] frame={Time.frameCount}, " +
                       $"targetWriteVersion={writtenVersion}, jobConsumedVersion={consumedVersion}, " +
                       $"jobCalls={timingJobCalls}, targetWriteFrame={targetWriteFrame}, " +
@@ -360,6 +405,13 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
                       $"upperLength={upperLength:F3}m, lowerLength={lowerLength:F3}m, " +
                       $"targetDistance={targetDistance:F3}m, reachRange={minReach:F3}-{maxReach:F3}m, " +
                       $"targetReachable={targetReachable}, solverWeight={solverWeight:F2}, " +
+                      $"postCoreLeg1={streamReach.postCoreLeg1Position:F3}, " +
+                      $"postCoreRequestedReach={streamReach.postCoreRequestedTargetDistance:F3}m, " +
+                      $"preTwoBoneLeg1={streamReach.preTwoBoneLeg1Position:F3}, " +
+                      $"preTwoBoneTarget={streamReach.preTwoBoneTargetPosition:F3}, " +
+                      $"preTwoBoneReach={streamReach.preTwoBoneTargetDistance:F3}/" +
+                      $"{streamReach.preTwoBoneMaxReach:F3}m, " +
+                      $"preTwoBoneReachExcess={streamReach.preTwoBoneReachExcess:F3}m, " +
                       $"legRootRotation={Quaternion.Angle(Quaternion.identity, AnimationJobLegRootRotationOffset):F1}deg, " +
                       $"tipTargetError={tipError:F4}m, {GetRigBuilderState()}", this);
         }

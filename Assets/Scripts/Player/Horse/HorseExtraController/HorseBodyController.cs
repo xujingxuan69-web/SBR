@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Animations.Rigging;
 using KinematicCharacterController;
 
 [DefaultExecutionOrder(11000)]
@@ -8,6 +9,7 @@ public class HorseBodyController : MonoBehaviour
     [SerializeField] private Transform modelRoot;
     [SerializeField, Tooltip("Common skeleton root used as the pelvis compensation pivot for this imported rig.")]
     private Transform pelvisRoot;
+    [SerializeField] private HorsePelvisConstraint pelvisConstraint;
     [SerializeField] private HorseGroundFootIK groundFootIK;
     [SerializeField, Min(0f)] private float groundRotationRatio = 5f;
     [SerializeField, Min(0f)] private float maxRotationAngle = 45f;
@@ -16,8 +18,10 @@ public class HorseBodyController : MonoBehaviour
     [SerializeField, Min(0f), Tooltip("Pelvis height response, using FinalIK-style deltaTime * speed interpolation.")] private float groundHeightSharpness = 5f;
     [SerializeField, Min(0f)] private float maxGroundHeightOffset = 0.5f;
     [SerializeField] private bool debugBodyPitch;
+    [SerializeField] private bool debugBodyHeight;
     [SerializeField, Min(0.1f)] private float bodyPitchDebugInterval = 0.25f;
     [SerializeField, Min(0f)] private float bodyPitchJumpLogThreshold = 2f;
+    [SerializeField, Min(0.1f)] private float bodyHeightDebugInterval = 0.25f;
 
     private KinematicCharacterMotor motor;
     private Vector3 baseModelRootLocalPosition;
@@ -31,6 +35,14 @@ public class HorseBodyController : MonoBehaviour
     private float nextBodyPitchDebugTime;
     private float previousDebugPitchAngle;
     private bool hasPreviousDebugPitch;
+    private float nextBodyHeightDebugTime;
+    private int bodyHeightSourceFrame;
+    private float bodyHeightRequestedTarget;
+    private float bodyHeightFilteredOffset;
+    private Vector3 bodyHeightCommandedOffset;
+    private bool bodyHeightAdjustmentAllowed;
+    private bool hasBodyHeightCandidate;
+    private HorseGroundFootIK.BodyHeightOffsetDiagnostics bodyHeightDiagnostics;
 
     private void Start()
     {
@@ -119,15 +131,6 @@ public class HorseBodyController : MonoBehaviour
         pelvisPitchAngle = Mathf.LerpAngle(pelvisPitchAngle, targetPelvisPitch,
             Mathf.Clamp01(Time.fixedDeltaTime * pelvisRotationRatio));
 
-        if (pelvisRoot)
-        {
-            Transform bodyPoseParent = pelvisRoot.parent;
-            Vector3 parentRight = bodyPoseParent
-                ? bodyPoseParent.InverseTransformDirection(currentRight).normalized
-                : currentRight;
-            pelvisRoot.localRotation = Quaternion.AngleAxis(pelvisPitchAngle, parentRight) *
-                                       basePelvisLocalRotation;
-        }
 
         if (debugBodyPitch && (pitchJump || Time.unscaledTime >= nextBodyPitchDebugTime))
         {
@@ -140,21 +143,44 @@ public class HorseBodyController : MonoBehaviour
                       $"modelLocalRotation={modelRoot.localEulerAngles:F2}, jumpDetected={pitchJump}", this);
         }
 
-        float targetHeightOffset = bodyHeightOffset;
         bool heightAdjustmentAllowed = hasGroundContext && !isAirborneState &&
                                        player.stateMachine != null;
-        if (!heightAdjustmentAllowed)
+        bool hasBodyHeightCandidate = false;
+        float groundedHeightOffset = 0f;
+        HorseGroundFootIK.BodyHeightOffsetDiagnostics heightDiagnostics = default;
+        if ((heightAdjustmentAllowed || debugBodyHeight) && groundFootIK)
+            hasBodyHeightCandidate = groundFootIK.TryGetBodyHeightOffset(maxGroundHeightOffset,
+                out groundedHeightOffset, out heightDiagnostics);
+
+        float targetHeightOffset = bodyHeightOffset;
+        if (!heightAdjustmentAllowed || !hasBodyHeightCandidate)
             targetHeightOffset = 0f;
-        else if (groundFootIK && groundFootIK.TryGetBodyHeightOffset(
-                     maxGroundHeightOffset, out float groundedHeightOffset))
+        else
             targetHeightOffset = groundedHeightOffset;
 
         float heightBlend = Mathf.Clamp01(Time.fixedDeltaTime * groundHeightSharpness);
         bodyHeightOffset = Mathf.Lerp(bodyHeightOffset, targetHeightOffset, heightBlend);
         Vector3 worldBodyOffset = characterUp * bodyHeightOffset;
-        if (pelvisRoot)
+        bodyHeightSourceFrame = Time.frameCount;
+        bodyHeightRequestedTarget = targetHeightOffset;
+        bodyHeightFilteredOffset = bodyHeightOffset;
+        bodyHeightCommandedOffset = worldBodyOffset;
+        bodyHeightAdjustmentAllowed = heightAdjustmentAllowed;
+        this.hasBodyHeightCandidate = hasBodyHeightCandidate;
+        bodyHeightDiagnostics = heightDiagnostics;
+        if (pelvisConstraint)
+        {
+            pelvisConstraint.SetCompensation(worldBodyOffset,
+                Quaternion.AngleAxis(pelvisPitchAngle, currentRight));
+        }
+        else if (pelvisRoot)
         {
             Transform bodyPoseParent = pelvisRoot.parent;
+            Vector3 parentRight = bodyPoseParent
+                ? bodyPoseParent.InverseTransformDirection(currentRight).normalized
+                : currentRight;
+            pelvisRoot.localRotation = Quaternion.AngleAxis(pelvisPitchAngle, parentRight) *
+                                       basePelvisLocalRotation;
             pelvisRoot.localPosition = basePelvisLocalPosition +
                                        (bodyPoseParent ? bodyPoseParent.InverseTransformVector(worldBodyOffset) : worldBodyOffset);
         }
@@ -164,6 +190,37 @@ public class HorseBodyController : MonoBehaviour
                                       (modelRoot.parent ? modelRoot.parent.InverseTransformVector(worldBodyOffset) : worldBodyOffset);
         }
 
+    }
+
+    private void LateUpdate()
+    {
+        if (!debugBodyHeight || Time.unscaledTime < nextBodyHeightDebugTime)
+            return;
+
+        nextBodyHeightDebugTime = Time.unscaledTime + bodyHeightDebugInterval;
+        Rig pelvisRig = pelvisConstraint ? pelvisConstraint.GetComponent<Rig>() : null;
+        HorseGroundFootIK.BodyHeightOffsetDiagnostics d = bodyHeightDiagnostics;
+        Debug.Log($"[HorseBodyHeight:{name}] frame={Time.frameCount}, fixedSourceFrame={bodyHeightSourceFrame}, " +
+                  $"groundAllowed={bodyHeightAdjustmentAllowed}, hasFootHeightCandidate={hasBodyHeightCandidate}, " +
+                  $"footOffsets=[{FormatFootOffset(d, 0)},{FormatFootOffset(d, 1)},{FormatFootOffset(d, 2)},{FormatFootOffset(d, 3)}], " +
+                  $"validMask=0x{d.validMask:X}, pelvisSourceMask=0x{d.pelvisSourceMask:X}, " +
+                  $"maxPelvisFootOffset={d.maximumOffset:F4}, minPelvisFootOffset={d.minimumOffset:F4}, " +
+                  $"lowerContribution={d.lowerContribution:F4}, liftContribution={d.liftContribution:F4}, " +
+                  $"unclampedHeightTarget={d.unclampedTarget:F4}, clampedHeightTarget={d.clampedTarget:F4}, " +
+                  $"selectedHeightTarget={bodyHeightRequestedTarget:F4}, filteredHeightOffset={bodyHeightFilteredOffset:F4}, " +
+                  $"commandedWorldOffset={bodyHeightCommandedOffset:F4}, " +
+                  $"constraintWeight={(pelvisConstraint ? pelvisConstraint.weight : 0f):F3}, " +
+                  $"rigWeight={(pelvisRig ? pelvisRig.weight : 0f):F3}, " +
+                  $"jobAppliedWeight={(pelvisConstraint ? pelvisConstraint.LastAppliedWeight : 0f):F3}, " +
+                  $"jobAppliedWorldOffset={(pelvisConstraint ? pelvisConstraint.LastAppliedPositionOffset : Vector3.zero):F4}, " +
+                  $"coreWorldPosition={(pelvisRoot ? pelvisRoot.position.ToString("F3") : "missing")}", this);
+    }
+
+    private static string FormatFootOffset(HorseGroundFootIK.BodyHeightOffsetDiagnostics diagnostics, int index)
+    {
+        return (diagnostics.validMask & (1 << index)) != 0
+            ? diagnostics.footOffsets[index].ToString("F4")
+            : "n/a";
     }
 
     private static float GetPitchFromNormal(Vector3 groundNormal, Vector3 flatForward,

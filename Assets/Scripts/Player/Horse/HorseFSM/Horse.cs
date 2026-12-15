@@ -19,7 +19,8 @@ public class Horse : Entity
 
     [MergeHeader("Collision Detection")]
     [SerializeField] private LayerMask obstacleLayer;
-    [SerializeField] private Vector3 obstacleCheckSphereOffset = new Vector3(0, 0.5f, 0.8f);
+    [SerializeField, Tooltip("Animated head transform used as the obstacle detection anchor.")] private Transform obstacleCheckOrigin;
+    [SerializeField, Tooltip("Additional offset from the head anchor, expressed in horse-local axes.")] private Vector3 obstacleCheckSphereOffset;
     [field: SerializeField] public float obstacleCheckSphereRadius { get; private set; } = 0.6f;
 
     [field: Header("Other")]
@@ -274,7 +275,11 @@ public class Horse : Entity
         }
     }
     public Collider[] GetObstacleHitBuffer() => obstacleHitBuffer;
-    public Vector3 GetObstacleDetectCenter() => transform.position + transform.rotation * obstacleCheckSphereOffset;
+    public Vector3 GetObstacleDetectCenter()
+    {
+        Vector3 anchor = obstacleCheckOrigin ? obstacleCheckOrigin.position : transform.position;
+        return anchor + transform.rotation * obstacleCheckSphereOffset;
+    }
     #endregion
 
     protected override void OnDrawGizmos()
