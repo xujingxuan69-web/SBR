@@ -2,9 +2,6 @@ using UnityEngine;
 
 public class HorseGroundedState : HorseState
 {
-    float smoothedAnimRate;
-    float targetAnimRate;
-
     public HorseGroundedState(Horse _player, EntityStateMachine<Horse> _stateMachine, string _animBoolName)
         : base(_player, _stateMachine, _animBoolName)
     {
@@ -14,11 +11,6 @@ public class HorseGroundedState : HorseState
     {
         base.Enter();
         player.InputReader.SetGroundedTime();
-    }
-
-    public override void Exit()
-    {
-        base.Exit();
     }
 
     public override void FixedUpdate()
@@ -78,13 +70,9 @@ public class HorseGroundedState : HorseState
 
     private void UpdateGroundAnim()
     {
-        targetAnimRate = 0.1f * Mathf.Abs(horizontalInput);
-        smoothedAnimRate = Mathf.Lerp(smoothedAnimRate, targetAnimRate, Time.fixedDeltaTime);
-
-        float Speed = player.horizontalSpeed;
-        float animRate = Mathf.Sign(Speed) * Mathf.Clamp01(Mathf.Abs(Speed) / 
-            player.GetAttributeValue(player.attributeSystem.SpeedForwardMaxLimit) + smoothedAnimRate);
-
-        player.anim.SetFloat("GroundSpeed", animRate);
+        float speed = player.horizontalSpeed;
+        float travel = Mathf.Clamp01(Mathf.Abs(speed) /
+            Mathf.Max(0.001f, player.GetAttributeValue(player.attributeSystem.SpeedForwardMaxLimit)));
+        player.anim.SetFloat("GroundSpeed", Mathf.Sign(speed) * travel);
     }
 }

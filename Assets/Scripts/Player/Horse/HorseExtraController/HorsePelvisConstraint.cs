@@ -15,6 +15,7 @@ public struct HorsePelvisConstraintData : IAnimationJobData
 
 public struct HorsePelvisConstraintJob : IWeightedAnimationJob
 {
+    public NativeArray<Pose> undoPelvis;
     public TransformStreamHandle pelvis;
     public NativeArray<Vector3> positionOffset;
     public NativeArray<Quaternion> rotationOffset;
@@ -27,6 +28,7 @@ public struct HorsePelvisConstraintJob : IWeightedAnimationJob
     public void ProcessAnimation(AnimationStream stream)
     {
         float weight = jobWeight.Get(stream);
+        undoPelvis[0] = Pose.identity;
         if (lastAppliedPositionOffset.IsCreated)
             lastAppliedPositionOffset[0] = Vector3.zero;
         if (lastAppliedWeight.IsCreated)
@@ -42,9 +44,12 @@ public struct HorsePelvisConstraintJob : IWeightedAnimationJob
             lastAppliedPositionOffset[0] = appliedOffset;
         if (lastAppliedWeight.IsCreated)
             lastAppliedWeight[0] = weight;
+        Quaternion tilt = Quaternion.SlerpUnclamped(Quaternion.identity, rotationOffset[0], weight);
+        Quaternion inverse = Quaternion.Inverse(tilt);
+        // Map compensated descendants back to this evaluation's animated world pose.
+        undoPelvis[0] = new Pose(position - inverse * (position + appliedOffset), inverse);
         pelvis.SetPosition(stream, position + appliedOffset);
-        pelvis.SetRotation(stream, Quaternion.SlerpUnclamped(Quaternion.identity,
-            rotationOffset[0], weight) * rotation);
+        pelvis.SetRotation(stream, tilt * rotation);
     }
 }
 
@@ -57,6 +62,7 @@ public class HorsePelvisConstraintJobBinder : AnimationJobBinder<HorsePelvisCons
         return new HorsePelvisConstraintJob
         {
             pelvis = animator.BindStreamTransform(data.Pelvis),
+            undoPelvis = constraint.UndoPelvis,
             positionOffset = constraint.PositionOffset,
             rotationOffset = constraint.RotationOffset,
             lastAppliedPositionOffset = constraint.LastAppliedPositionOffsetData,
@@ -71,6 +77,7 @@ public class HorsePelvisConstraintJobBinder : AnimationJobBinder<HorsePelvisCons
 public class HorsePelvisConstraint : RigConstraint<HorsePelvisConstraintJob, HorsePelvisConstraintData, HorsePelvisConstraintJobBinder>
 {
     private NativeArray<Vector3> positionOffset;
+    internal NativeArray<Pose> UndoPelvis { get; private set; }
     private NativeArray<Quaternion> rotationOffset;
     private NativeArray<Vector3> lastAppliedPositionOffset;
     private NativeArray<float> lastAppliedWeight;
@@ -85,6 +92,12 @@ public class HorsePelvisConstraint : RigConstraint<HorsePelvisConstraintJob, Hor
 
     internal void Initialize()
     {
+        if (!UndoPelvis.IsCreated)
+        {
+            var poses = new NativeArray<Pose>(1, Allocator.Persistent);
+            poses[0] = Pose.identity;
+            UndoPelvis = poses;
+        }
         if (!positionOffset.IsCreated)
             positionOffset = new NativeArray<Vector3>(1, Allocator.Persistent);
         if (!rotationOffset.IsCreated)
@@ -107,6 +120,7 @@ public class HorsePelvisConstraint : RigConstraint<HorsePelvisConstraintJob, Hor
 
     private void OnDestroy()
     {
+        if (UndoPelvis.IsCreated) UndoPelvis.Dispose();
         if (positionOffset.IsCreated) positionOffset.Dispose();
         if (rotationOffset.IsCreated) rotationOffset.Dispose();
         if (lastAppliedPositionOffset.IsCreated) lastAppliedPositionOffset.Dispose();

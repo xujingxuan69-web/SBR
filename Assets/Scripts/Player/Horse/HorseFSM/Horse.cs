@@ -8,6 +8,20 @@ public class Horse : Entity
     [field: SerializeField] protected float maxTurnSpeed { get; private set; } = 150f;
     [field: SerializeField] protected float minTurnSpeed { get; private set; } = 40f;
 
+    [field: Header("Turn Steps")]
+    [SerializeField, Min(0f)] private float stationaryTurnSpeed = 28f;
+    [field: SerializeField, Min(0f)] public float FrontStepReserve { get; private set; } = 0.30f;
+    [field: SerializeField, Min(0f)] public float HindStepReserve { get; private set; } = 0.30f;
+    [field: SerializeField, Min(0.01f)] public float FrontStepTrigger { get; private set; } = 0.20f;
+    [field: SerializeField, Min(0.01f)] public float HindStepTrigger { get; private set; } = 0.38f;
+    [field: SerializeField, Min(0.01f)] public float TurnStepMaxDrift { get; private set; } = 0.45f;
+    [field: SerializeField, Min(0f)] public float TurnStepHeight { get; private set; } = 0.06f;
+    [field: SerializeField, Min(0.04f)] public float TurnStepDuration { get; private set; } = 0.32f;
+    [field: SerializeField, Min(0.04f)] public float LeadStepDuration { get; private set; } = 0.40f;
+    [field: SerializeField, Min(0.04f)] public float HindStepDuration { get; private set; } = 0.32f;
+    [field: SerializeField, Min(0f)] public float TurnStepExitTime { get; private set; } = 0.15f;
+    public float TurnYawRate { get; private set; }
+
     [MergeHeader("Jump Info")]
     [SerializeField] private float minJumpForceRate;
     [SerializeField, Min(0f)] private float airVelocitySharpness = 4f;
@@ -146,9 +160,10 @@ public class Horse : Entity
         float turnSpeed = IsStableGrounded ? Mathf.Lerp(minTurnSpeed, maxTurnSpeed, speedRatio) : minTurnSpeed * 0.5f;
 
         float turnDirection = turnInput * (horizontalSpeed < -0.1f ? -1 : 1); //后退需要反转旋转方向
-        float yaw = turnDirection * turnSpeed * deltaTime;  //当前帧需要旋转的角度大小
-
-        currentRotation = Quaternion.AngleAxis(yaw, Vector3.up) * currentRotation;
+        if (!IsMoving && IsStableGrounded && stateMachine.currentState == groundedState)
+            turnSpeed = stationaryTurnSpeed;
+        TurnYawRate = turnDirection * turnSpeed;
+        currentRotation = Quaternion.AngleAxis(TurnYawRate * deltaTime, Vector3.up) * currentRotation;
         //四元数Quaternion表示旋转的行为，如这里的Quaternion.AngleAxis就表示根据Vector3.up所在的Y轴，旋转yaw度，也就是在XZ平面顺时针旋转yaw度
         //四元数相乘，就表示旋转的叠加，但是旋转顺序的不同，就会导致结果不同
         //举个例子，空间坐标系如下：朝前是X轴，朝右是Y轴，朝上是Z轴

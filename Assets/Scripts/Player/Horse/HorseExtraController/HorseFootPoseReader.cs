@@ -46,6 +46,15 @@ public struct HorseFootPoseDebugSnapshot
     public float preTwoBoneReachExcess;
 }
 
+public struct HorseFootTarget
+{
+    internal const float ReachMargin = 0.005f;
+    public Vector3 translation;
+    public Vector3 anchor;
+    public Vector3 up;
+    public float lockWeight;
+}
+
 public struct HorseFootPoseReaderJob : IWeightedAnimationJob
 {
     public TransformStreamHandle leg1;
@@ -55,7 +64,10 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
     public TransformStreamHandle foot;
     public TransformStreamHandle ikTarget;
     public TransformStreamHandle animatorRoot;
+    [ReadOnly] public NativeArray<Pose> undoPelvis;
+    public bool ownsIdentityPose;
     public NativeArray<Vector3> positions;
+    public NativeArray<HorseFootTarget> groundTargets;
     public NativeArray<Quaternion> legRootRotationOffsets;
     public NativeArray<Quaternion> rotations;
     public NativeArray<HorseFootPoseDebugSnapshot> debugSnapshots;
@@ -74,16 +86,41 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         // HorsePelvisConstraint runs earlier in this Rig. Capture its effect before this
         // reader applies the per-leg root rotation and writes the Two Bone target.
         Vector3 postCoreLeg1Position = leg1.GetPosition(stream);
-        Vector3 requestedTargetPosition = positions[2];
-        float postCoreRequestedTargetDistance =
-            Vector3.Distance(postCoreLeg1Position, requestedTargetPosition);
-
-        Vector3 leg3WorldPosition = leg3.GetPosition(stream);
+        // Keep the compensated leg root for reach diagnostics, but anchor IK before Core.
+        Pose undo = undoPelvis[0];
+        Vector3 leg3WorldPosition = undo.position + undo.rotation * leg3.GetPosition(stream);
         Vector3 leg1WorldPosition = leg1.GetPosition(stream);
         Vector3 leg2WorldPosition = leg2.GetPosition(stream);
-        Vector3 footWorldPosition = foot.GetPosition(stream);
-        rotations[0] = leg3.GetRotation(stream);
-        rotations[1] = foot.GetRotation(stream);
+        Vector3 footWorldPosition = undo.position + undo.rotation * foot.GetPosition(stream);
+        Quaternion tilt = rotations[2];
+        Vector3 lever = footWorldPosition - leg3WorldPosition;
+        HorseFootTarget command = groundTargets[0];
+        Vector3 translation = command.translation;
+        // Resolve the world anchor against this evaluation's hoof before Two Bone IK.
+        Vector3 groundTargetPositionOffset = translation + (lever - tilt * lever);
+        if (command.lockWeight > 0f)
+        {
+            Vector3 step = Vector3.ProjectOnPlane(command.anchor - footWorldPosition - translation,
+                command.up) * command.lockWeight;
+            Vector3 baseReach = leg3WorldPosition + groundTargetPositionOffset - postCoreLeg1Position;
+            float reach = Vector3.Distance(postCoreLeg1Position, leg2WorldPosition)
+                        + Vector3.Distance(leg2WorldPosition, leg3.GetPosition(stream));
+            reach = Mathf.Max(0f, reach - HorseFootTarget.ReachMargin * command.lockWeight);
+            // Intersect the horizontal step with the reach sphere, preserving terrain height.
+            if (step.sqrMagnitude > 1e-8f && (baseReach + step).sqrMagnitude > reach * reach)
+            {
+                Vector3 direction = step.normalized;
+                float along = Vector3.Dot(baseReach, direction);
+                float remaining = reach * reach - baseReach.sqrMagnitude + along * along;
+                float available = Mathf.Sqrt(Mathf.Max(0f, remaining)) - along;
+                step = direction * Mathf.Clamp(available, 0f, step.magnitude);
+            }
+            groundTargetPositionOffset += step;
+        }
+        float postCoreRequestedTargetDistance = Vector3.Distance(postCoreLeg1Position,
+            leg3WorldPosition + groundTargetPositionOffset);
+        rotations[0] = undo.rotation * leg3.GetRotation(stream);
+        rotations[1] = undo.rotation * foot.GetRotation(stream);
         if (animatorRoot.IsValid(stream))
         {
             Vector3 rootPosition = animatorRoot.GetPosition(stream);
@@ -107,8 +144,8 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
 
             float weight = jobWeight.Get(stream);
             Vector3 animatedTargetPosition = Vector3.Lerp(ikTarget.GetPosition(stream), leg3WorldPosition, weight);
-            ikTarget.SetPosition(stream, Vector3.Lerp(animatedTargetPosition, positions[2], weight));
-            ikTarget.SetRotation(stream, rotations[2]);
+            ikTarget.SetPosition(stream, animatedTargetPosition + groundTargetPositionOffset * weight);
+            ikTarget.SetRotation(stream, Quaternion.Slerp(ikTarget.GetRotation(stream), tilt * rotations[0], weight));
             positions[2] = ikTarget.GetPosition(stream);
         }
 
@@ -176,6 +213,20 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
     {
         var reader = (HorseFootPoseReader)component;
         reader.InitializeOutput();
+        var core = reader.GetComponentInParent<HorsePelvisConstraint>();
+        bool useCore = core && core.isActiveAndEnabled && core.data.Pelvis &&
+                       data.Leg3.IsChildOf(core.data.Pelvis) && data.Foot.IsChildOf(core.data.Pelvis);
+        NativeArray<Pose> undo;
+        if (useCore)
+        {
+            core.Initialize();
+            undo = core.UndoPelvis;
+        }
+        else
+        {
+            undo = new NativeArray<Pose>(1, Allocator.Persistent);
+            undo[0] = Pose.identity;
+        }
 
         return new HorseFootPoseReaderJob
         {
@@ -186,7 +237,10 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
             foot = animator.BindStreamTransform(data.Foot),
             ikTarget = animator.BindStreamTransform(data.IKTarget),
             animatorRoot = animator.BindStreamTransform(animator.transform),
+            undoPelvis = undo,
+            ownsIdentityPose = !useCore,
             positions = reader.Output,
+            groundTargets = reader.GroundTargets,
             legRootRotationOffsets = reader.LegRootRotationOffsets,
             rotations = reader.Rotations,
             debugSnapshots = reader.DebugSnapshots,
@@ -197,8 +251,12 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
 
     public override void Destroy(HorseFootPoseReaderJob job)
     {
+        if (job.ownsIdentityPose && job.undoPelvis.IsCreated)
+            job.undoPelvis.Dispose();
         if (job.positions.IsCreated)
             job.positions.Dispose();
+        if (job.groundTargets.IsCreated)
+            job.groundTargets.Dispose();
         if (job.legRootRotationOffsets.IsCreated)
             job.legRootRotationOffsets.Dispose();
         if (job.rotations.IsCreated)
@@ -216,6 +274,7 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
 public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFootPoseReaderData, HorseFootPoseReaderJobBinder>
 {
     private NativeArray<Vector3> output;
+    private NativeArray<HorseFootTarget> groundTargets;
     private NativeArray<Quaternion> legRootRotationOffsets;
     private NativeArray<Quaternion> rotations;
     private NativeArray<HorseFootPoseDebugSnapshot> debugSnapshots;
@@ -230,6 +289,7 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
     private Transform animationRoot;
 
     internal NativeArray<Vector3> Output => output;
+    internal NativeArray<HorseFootTarget> GroundTargets => groundTargets;
     internal NativeArray<Quaternion> LegRootRotationOffsets => legRootRotationOffsets;
     internal NativeArray<Quaternion> Rotations => rotations;
     internal NativeArray<HorseFootPoseDebugSnapshot> DebugSnapshots => debugSnapshots;
@@ -307,6 +367,9 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
             output.Dispose();
         if (!output.IsCreated)
             output = new NativeArray<Vector3>(5, Allocator.Persistent);
+        if (!groundTargets.IsCreated)
+            groundTargets = new NativeArray<HorseFootTarget>(1, Allocator.Persistent);
+        groundTargets[0] = default;
         if (!legRootRotationOffsets.IsCreated)
         {
             legRootRotationOffsets = new NativeArray<Quaternion>(1, Allocator.Persistent);
@@ -329,15 +392,15 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
         }
 
         output[2] = data.IKTarget.position;
-        rotations[2] = data.IKTarget.rotation;
+        rotations[2] = Quaternion.identity;
     }
 
-    internal void SetGroundIKTargetPosition(Vector3 position)
+    internal void SetGroundIKTarget(HorseFootTarget command)
     {
-        if (!output.IsCreated)
+        if (!groundTargets.IsCreated)
             return;
 
-        output[2] = position;
+        groundTargets[0] = command;
         if (processCallCount.IsCreated)
             processCallCount[1]++;
         targetWriteFrame = Time.frameCount;

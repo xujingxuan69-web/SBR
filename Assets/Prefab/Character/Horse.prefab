@@ -1103,6 +1103,17 @@ MonoBehaviour:
   showDebugBox: 1
   <maxTurnSpeed>k__BackingField: 150
   <minTurnSpeed>k__BackingField: 50
+  stationaryTurnSpeed: 28
+  <FrontStepReserve>k__BackingField: 0.3
+  <HindStepReserve>k__BackingField: 0.30
+  <FrontStepTrigger>k__BackingField: 0.2
+  <HindStepTrigger>k__BackingField: 0.38
+  <TurnStepMaxDrift>k__BackingField: 0.45
+  <TurnStepHeight>k__BackingField: 0.06
+  <TurnStepDuration>k__BackingField: 0.32
+  <LeadStepDuration>k__BackingField: 0.4
+  <HindStepDuration>k__BackingField: 0.32
+  <TurnStepExitTime>k__BackingField: 0.15
   minJumpForceRate: 0.5
   airVelocitySharpness: 4
   groundVelocitySharpness: 15
@@ -1500,19 +1511,18 @@ MonoBehaviour:
   maxGroundSampleHeightDifference: 0.12
   maxGroundSampleNormalAngle: 20
   maxGroundDistance: 0.65
-  groundCorrectionStartDistance: 0.08
   maxGroundSlopeAngle: 60
   maxFootPitchForward: 60
   maxFootPitchBackward: 10
   maxFootRoll: 10
   footHeight: 0.02
+  forelegGroundingHeightOffset: -0.12
+  hindLegGroundingHeightOffset: -0.12
   weight: 1
   footRotationWeight: 1
   ikBlendSpeed: 2.5
   footRotationSpeed: 7
   maxGroundCorrectionDistance: 0.5
-  maxLegRootRotationForward: 20
-  maxLegRootRotationBackward: 20
   lowerBodyWeight: 1
   liftBodyWeight: 0.5
   debugOnPoseReader: 0
