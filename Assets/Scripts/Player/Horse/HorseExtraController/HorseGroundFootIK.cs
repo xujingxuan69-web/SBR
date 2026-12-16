@@ -106,20 +106,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     private Transform groundingBaseRoot;
     private Transform forefeetGroundingRoot;
     private FootRuntimeState[] footStates;
-    private const float HindClearance = 0.06f;
-    private struct TurnFoot
-    {
-        public Vector3 point, landing;
-        public float drift, lift;
-        public float elapsed, duration, yawRate;
-        public bool swinging;
-    }
-
-    private readonly TurnFoot[] turnFeet = new TurnFoot[4];
-    private float turnWeight;
-    private int turnDirection;
-    private bool leadPending;
-    private bool settlingTurn;
+    private HorseTurnFootController turnController;
     private float[] latestBodyFootOffsets;
     private bool[] latestBodyFootOffsetValid;
     private Vector3[] latestGroundSamplePoints;
@@ -130,6 +117,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     private void Awake()
     {
         horse = GetComponentInParent<Horse>();
+        if (horse) turnController = horse.GetComponent<HorseTurnFootController>();
         EnsureFootStates();
         if (feet.Length > 0 && feet[0])
         {
@@ -177,265 +165,32 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
             if (!advancedTurn)
             {
-                AdvanceTurn(allowGroundIK, Time.fixedDeltaTime);
+                if (turnController && turnController.isActiveAndEnabled)
+                    turnController.AdvanceTurn(this, feet, allowGroundIK, Time.fixedDeltaTime);
                 advancedTurn = true;
             }
             UpdateFoot(i, foot, ref footStates[i], allowGroundIK, Time.fixedDeltaTime);
         }
     }
 
-    private void AdvanceTurn(bool allowGroundIK, float dt)
+    // The turning controller transforms each predicted pose back into the sampled frame.
+    internal Vector3 FrontReachVector(int index, Vector3 up, float yaw, out float reach)
     {
-        if (!allowGroundIK || !horse || !horse.IsStableGrounded || feet.Length < 4)
-        {
-            turnWeight = 0f;
-            settlingTurn = false;
-            return;
-        }
-
-        Vector3 up = GetCharacterUp();
-        float speed = Mathf.Abs(horse.horizontalSpeed);
-        bool turning = speed < 0.5f && Mathf.Abs(horse.TurnYawRate) > 0.01f;
-        if (turnWeight == 0f)
-        {
-            if (!turning) return;
-            for (int i = 0; i < 4; i++)
-            {
-                if (!feet[i] || !feet[i].HasSampledPose || !feet[i].FootTransform) return;
-                turnFeet[i] = new TurnFoot { point = feet[i].SampledFootPosition };
-            }
-            turnWeight = 1f;
-            turnDirection = 0;
-        }
-
-        // Finish a stationary turn with recovery steps. Fade only when travelling.
-        bool release = !turning && (horse.IsMoving || turnWeight < 1f);
-        if (release || turnWeight < 1f)
-        {
-            turnWeight = horse.TurnStepExitTime > 0f
-                ? Mathf.MoveTowards(turnWeight, release ? 0f : 1f, dt / horse.TurnStepExitTime)
-                : (release ? 0f : 1f);
-            if (turnWeight == 0f) return;
-        }
-
-        int direction = turning ? (horse.TurnYawRate > 0f ? 1 : -1) : 0;
-        if (direction != turnDirection)
-        {
-            turnDirection = direction;
-            leadPending = turning;
-        }
-        // Positive Unity yaw turns right. The first front step opens space for the other side.
-        int insideFront = direction > 0 ? 1 : 0;
-        float limit = Mathf.Max(0.01f, horse.TurnStepMaxDrift);
-        float frontLimit = Mathf.Min(limit, 0.30f);
-        float frontTrigger = Mathf.Clamp(horse.FrontStepTrigger, 0.01f, frontLimit);
-        float hindTrigger = Mathf.Clamp(horse.HindStepTrigger, 0.01f, limit);
-        if (turning || release) settlingTurn = turning;
-        Vector3 center = horse.transform.position;
-        bool anySwing = false;
-        // Advance every hoof before testing either side's support distance.
-        for (int i = 0; i < 4; i++)
-        {
-            if (!feet[i] || !feet[i].HasSampledPose || !feet[i].FootTransform)
-            {
-                turnWeight = 0f;
-                return;
-            }
-            ref TurnFoot foot = ref turnFeet[i];
-            Vector3 ideal = feet[i].SampledFootPosition;
-            if (foot.swinging)
-            {
-                bool front = i < 2;
-                float previous = StepProgress(foot.elapsed / foot.duration, front);
-                foot.elapsed = Mathf.Min(foot.duration, foot.elapsed + dt);
-                float t = Mathf.Clamp01(foot.elapsed / foot.duration);
-                float progress = StepProgress(t, front);
-                float remainingBlend = t >= 1f ? 1f : (progress - previous) / Mathf.Max(0.00001f, 1f - previous);
-                // Retarget from the current point if the predicted turn ends or reverses.
-                if (t < 0.8f && (!turning || horse.TurnYawRate * foot.yawRate < 0f))
-                    foot.landing = ideal;
-                foot.point = front
-                    ? FrontStepArc(foot.point, foot.landing, center, up, remainingBlend)
-                    : Vector3.Lerp(foot.point, foot.landing, remainingBlend);
-                float lift = front
-                    ? Mathf.SmoothStep(0f, 1f, t < 0.45f ? t / 0.45f : (1f - t) / 0.55f)
-                    : Mathf.Sin(Mathf.PI * t);
-                foot.lift = t >= 1f ? 0f : horse.TurnStepHeight * lift;
-                foot.swinging = t < 1f;
-            }
-
-            foot.drift = Vector3.ProjectOnPlane(foot.point - ideal, up).magnitude;
-            anySwing |= foot.swinging;
-        }
-        if (release) return;
-
-        int insideHind = insideFront + 2;
-        int outsideHind = 5 - insideHind;
-        float hindDuration = Mathf.Max(0.04f, horse.HindStepDuration);
-        bool leadFront = turning && NeedsLeadStep(1 - insideFront, frontTrigger, horse.LeadStepDuration, center, up);
-        bool leadHind = turning && turnFeet[outsideHind].drift >= hindTrigger * 0.5f &&
-            NeedsLeadStep(outsideHind, hindTrigger, hindDuration, center, up);
-
-        // A planted outside hind hoof approaches the midline as the rump sweeps around the KCC.
-        // Give it priority if there is no longer enough room for a complete inside step.
-        Vector3 right = horse.transform.right;
-        Vector3 futureRight = Quaternion.AngleAxis(horse.TurnYawRate * hindDuration, up) * right;
-        float outsideRoom = HindSideDistance(outsideHind, center, right);
-        float futureRoom = HindSideDistance(outsideHind, center, futureRight);
-        bool outsideFirst = turning && !turnFeet[outsideHind].swinging &&
-            (outsideRoom <= HindClearance || futureRoom <= HindClearance ||
-             turnFeet[outsideHind].drift >= hindTrigger);
-        for (int slot = 0; slot < 4; slot++)
-        {
-            int i = slot;
-            if (slot >= 2)
-            {
-                int first = turning ? (outsideFirst ? outsideHind : insideHind)
-                                    : (turnFeet[2].drift >= turnFeet[3].drift ? 2 : 3);
-                i = slot == 2 ? first : 5 - first;
-            }
-            ref TurnFoot foot = ref turnFeet[i];
-            if (foot.swinging) continue;
-
-            bool due;
-            if (!turning)
-            {
-                float trigger = i < 2 ? frontTrigger : hindTrigger;
-                due = settlingTurn && foot.drift >= Mathf.Min(0.075f, trigger);
-            }
-            else
-            {
-                Vector3 ideal = feet[i].SampledFootPosition;
-                bool ahead = Vector3.Dot(foot.point - ideal, Vector3.Cross(up, ideal - center)) * horse.TurnYawRate > 0f;
-                if (i < 2)
-                {
-                    // An advance landing can be a full reserve ahead without exhausting support.
-                    due = !ahead && foot.drift >= frontLimit;
-                    if (i == insideFront)
-                        due |= leadPending || (leadFront && !ahead);
-                }
-                else
-                {
-                    due = !ahead && (foot.drift >= hindTrigger || (i == insideHind && !outsideFirst && leadHind));
-                    due |= HindSideDistance(i, center, right) <= HindClearance;
-                    if (i == outsideHind && outsideFirst && !ahead)
-                        due |= futureRoom <= HindClearance && turnFeet[insideHind].drift >= hindTrigger;
-                }
-            }
-            if (!due) continue;
-            if (i >= 2 && turnFeet[5 - i].swinging && foot.drift < limit &&
-                HindSideDistance(i, center, right) > 0f) continue;
-
-            BeginTurnStep(i, direction, up, center, limit);
-            anySwing = true;
-            if (i == insideFront) leadPending = false;
-        }
-
-        if (!turning && !anySwing)
-        {
-            settlingTurn = false;
-            turnWeight = Mathf.MoveTowards(turnWeight, 0f, dt / Mathf.Max(dt, horse.TurnStepExitTime));
-        }
-    }
-
-    private static float StepProgress(float t, bool front)
-    {
-        // Quintic easing leaves more of the first and last quarter for lift and touchdown.
-        return front ? t * t * t * (10f + t * (6f * t - 15f)) : Mathf.SmoothStep(0f, 1f, t);
-    }
-
-    private static Vector3 FrontStepArc(Vector3 from, Vector3 to, Vector3 center, Vector3 up, float blend)
-    {
-        if (blend >= 1f) return to;
-        Vector3 start = Vector3.ProjectOnPlane(from - center, up);
-        Vector3 end = Vector3.ProjectOnPlane(to - center, up);
-        if (start.sqrMagnitude < 1e-6f || end.sqrMagnitude < 1e-6f)
-            return Vector3.Lerp(from, to, blend);
-        float angle = Vector3.SignedAngle(start, end, up);
-        float radius = Mathf.Lerp(start.magnitude, end.magnitude, blend);
-        Vector3 height = Vector3.Project(Vector3.Lerp(from, to, blend) - center, up);
-        return center + height + Quaternion.AngleAxis(angle * blend, up) * (start.normalized * radius);
-    }
-
-    private float FrontLandingReserve(int index, Vector3 direction, Vector3 up, float reserve)
-    {
-        // Undo the predicted yaw on the tangent so the reach test uses the sampled pose.
-        HorseFootPoseReader reader = feet[index];
-        Vector3 root = reader.SampledLeg1Position;
-        Vector3 mid = reader.SampledLeg2Position;
-        Vector3 tip = reader.SampledLeg3Position;
-        float reach = Vector3.Distance(root, mid) + Vector3.Distance(mid, tip) - HorseFootTarget.ReachMargin;
-        if (reach <= 0f || direction.sqrMagnitude < 1e-6f) return 0f;
+        // AdvanceTurn requires a sampled pose. Use a single stream evaluation for
+        // both the physical segment lengths and the uncompensated target vector.
+        HorseFootPoseDebugSnapshot pose = feet[index].DebugSnapshots[0];
+        reach = Mathf.Max(0f, pose.preTwoBoneMaxReach - HorseFootTarget.ReachMargin);
 
         ref FootRuntimeState state = ref footStates[index];
         Vector3 offset = state.groundCorrection;
         if (ikTargetOffsets != null && index < ikTargetOffsets.Length)
             offset += transform.TransformVector(ikTargetOffsets[index]);
-        Vector3 baseReach = tip - root + Vector3.Project(offset, up);
-        if (state.hasGroundRotationOffset)
-        {
-            Vector3 lever = reader.SampledFootPosition - tip;
-            Quaternion tilt = Quaternion.Slerp(Quaternion.identity, state.groundRotationOffset, footRotationWeight);
-            baseReach += lever - tilt * lever;
-        }
-        float along = Vector3.Dot(baseReach, direction);
-        float remaining = reach * reach - baseReach.sqrMagnitude + along * along;
-        return remaining <= 0f ? 0f : Mathf.Clamp(Mathf.Sqrt(remaining) - along, 0f, reserve);
-    }
-
-    private float HindSideDistance(int index, Vector3 center, Vector3 right)
-    {
-        return Vector3.Dot(turnFeet[index].point - center, right) * (index == 2 ? -1f : 1f);
-    }
-
-    private bool NeedsLeadStep(int outsideIndex, float trigger, float duration, Vector3 center, Vector3 up)
-    {
-        ref TurnFoot outside = ref turnFeet[outsideIndex];
-        if (outside.swinging || outside.drift <= 0f) return false;
-        Vector3 radius = Vector3.ProjectOnPlane(feet[outsideIndex].SampledFootPosition - center, up);
-        if (Vector3.Dot(outside.point - center, Vector3.Cross(up, radius)) * horse.TurnYawRate > 0f)
-            return false;
-        float yaw = horse.TurnYawRate * Mathf.Max(0.04f, duration);
-        Vector3 predicted = center + Quaternion.AngleAxis(yaw, up) * radius;
-        float futureDrift = Vector3.ProjectOnPlane(outside.point - predicted, up).magnitude;
-        return futureDrift >= trigger && futureDrift > outside.drift;
-    }
-
-    private void BeginTurnStep(int leader, int direction, Vector3 up, Vector3 center, float limit)
-    {
-        ref TurnFoot moving = ref turnFeet[leader];
-        bool turning = direction != 0;
-        int insideFront = direction > 0 ? 1 : 0;
-        moving.elapsed = 0f;
-        moving.yawRate = horse.TurnYawRate;
-        moving.duration = Mathf.Max(0.04f, leader >= 2 ? horse.HindStepDuration :
-            turning && leader == insideFront ? horse.LeadStepDuration : horse.TurnStepDuration);
-        moving.landing = feet[leader].SampledFootPosition;
-        if (turning)
-        {
-            Vector3 radius = Vector3.ProjectOnPlane(moving.landing - center, up);
-            Quaternion yaw = Quaternion.AngleAxis(moving.yawRate * moving.duration, up);
-            Vector3 atTouchdown = yaw * radius;
-            Vector3 tangent = Vector3.Cross(up, atTouchdown).normalized * direction;
-            float reserve = Mathf.Clamp(leader < 2 ? horse.FrontStepReserve : horse.HindStepReserve, 0f, limit);
-            if (leader < 2)
-                reserve = FrontLandingReserve(leader, Quaternion.Inverse(yaw) * tangent, up, reserve);
-            else
-            {
-                // An inward landing must not immediately trigger another crossing step.
-                Vector3 outward = yaw * horse.transform.right * (leader == 2 ? -1f : 1f);
-                float inward = -Vector3.Dot(tangent, outward);
-                if (inward > 0.001f)
-                {
-                    float room = Vector3.Dot(atTouchdown, outward) - HindClearance - 0.01f;
-                    reserve = Mathf.Min(reserve, Mathf.Max(0f, room) / inward);
-                }
-            }
-            moving.landing += (atTouchdown - radius) + tangent * reserve;
-            if (horse.IsMoving)
-                moving.landing += Vector3.ProjectOnPlane(GetCharacterForward(), up) * (horse.horizontalSpeed * moving.duration);
-        }
-        moving.swinging = true;
+        Vector3 baseReach = pose.animatedReach + Vector3.Project(offset, up);
+        Vector3 lever = pose.hoofLever;
+        Quaternion tilt = state.hasGroundRotationOffset
+            ? Quaternion.Slerp(Quaternion.identity, state.groundRotationOffset, footRotationWeight)
+            : Quaternion.identity;
+        return baseReach + lever - tilt * (Quaternion.AngleAxis(yaw, up) * lever);
     }
 
     // FinalIK centers a temporary Grounding root over the forefeet for the foreleg solver.
@@ -706,18 +461,12 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         Transform groundingRoot = GetGroundingRoot(index, foot);
         Vector3 up = groundingRoot ? groundingRoot.up : GetCharacterUp();
         Vector3 animatedHoof = probePosition;
-        float lockWeight = index < turnFeet.Length ? turnWeight : 0f;
-        TurnFoot turn = lockWeight > 0f ? turnFeet[index] : default;
+        HorseTurnFootController.TurnFoot turn = default;
         Vector3 lockUp = GetCharacterUp();
         Vector3 step = Vector3.zero;
-        if (lockWeight > 0f)
-        {
-            // Limit the command while waiting for the other diagonal, never drag the stored anchor.
-            step = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(turn.point - animatedHoof, lockUp),
-                Mathf.Max(0.01f, horse.TurnStepMaxDrift));
-            turn.point = animatedHoof + step;
-            step *= lockWeight;
-        }
+        float lockWeight = turnController && turnController.isActiveAndEnabled
+            ? turnController.GetStep(index, animatedHoof, lockUp, out turn, out step)
+            : 0f;
         float lift = turn.lift * lockWeight;
         probePosition += step;
         int poseVersion = foot.SampledPoseVersion;
@@ -827,9 +576,22 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         Quaternion tilt = Quaternion.Slerp(Quaternion.identity, state.groundRotationOffset, footRotationWeight);
         // Keep the swing arc out of terrain sampling and pelvis compensation.
         Vector3 translation = targetOffset + state.groundCorrection + up * lift;
+        HorseFootTarget command = new HorseFootTarget
+        {
+            translation = translation,
+            anchor = turn.point,
+            up = lockUp,
+            lockWeight = lockWeight,
+            rootAngleLimit = lockWeight > 0f && allowGroundIK && rootGrounded && weight > 0f ? turnController.RootAngleLimit : 0f,
+            turnProgress = turn.duration > 0f ? Mathf.Clamp01(turn.elapsed / turn.duration) : 0f,
+            turnLift = lift,
+            heading = turn.heading,
+            localForward = turn.localForward
+        };
+        Quaternion estimatedRotation = command.ApplyHeading(foot.SampledLeg3Rotation, tilt);
         Vector3 estimatedOffset = translation + step - Vector3.ProjectOnPlane(translation, lockUp) * lockWeight;
         // Estimate for diagnostics only. The job uses the current animated hoof offset.
-        Vector3 finalTargetPosition = animatedHoof + estimatedOffset - tilt * (animatedHoof - fallback);
+        Vector3 finalTargetPosition = animatedHoof + estimatedOffset - estimatedRotation * (animatedHoof - fallback);
         float targetIKWeight = allowGroundIK && rootGrounded
             ? weight
             : 0f;
@@ -854,14 +616,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             : 0f;
         if (ikConstraint && Mathf.Abs(ikConstraint.weight - effectiveWeight) > 0.0001f)
             ikConstraint.weight = effectiveWeight;
-        foot.SetGroundLegRootRotationOffset(Quaternion.identity);
-        foot.SetGroundIKTarget(new HorseFootTarget
-        {
-            translation = translation,
-            anchor = turn.point,
-            up = lockUp,
-            lockWeight = lockWeight
-        });
+        foot.SetGroundIKTarget(command);
         foot.SetGroundIKTargetRotation(tilt);
 
         if (debugOnFootIKTarget && Time.unscaledTime >= nextTargetDiagnosticTimes[index])

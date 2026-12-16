@@ -8,18 +8,7 @@ public class Horse : Entity
     [field: SerializeField] protected float maxTurnSpeed { get; private set; } = 150f;
     [field: SerializeField] protected float minTurnSpeed { get; private set; } = 40f;
 
-    [field: Header("Turn Steps")]
     [SerializeField, Min(0f)] private float stationaryTurnSpeed = 28f;
-    [field: SerializeField, Min(0f)] public float FrontStepReserve { get; private set; } = 0.30f;
-    [field: SerializeField, Min(0f)] public float HindStepReserve { get; private set; } = 0.30f;
-    [field: SerializeField, Min(0.01f)] public float FrontStepTrigger { get; private set; } = 0.20f;
-    [field: SerializeField, Min(0.01f)] public float HindStepTrigger { get; private set; } = 0.38f;
-    [field: SerializeField, Min(0.01f)] public float TurnStepMaxDrift { get; private set; } = 0.45f;
-    [field: SerializeField, Min(0f)] public float TurnStepHeight { get; private set; } = 0.06f;
-    [field: SerializeField, Min(0.04f)] public float TurnStepDuration { get; private set; } = 0.32f;
-    [field: SerializeField, Min(0.04f)] public float LeadStepDuration { get; private set; } = 0.40f;
-    [field: SerializeField, Min(0.04f)] public float HindStepDuration { get; private set; } = 0.32f;
-    [field: SerializeField, Min(0f)] public float TurnStepExitTime { get; private set; } = 0.15f;
     public float TurnYawRate { get; private set; }
 
     [MergeHeader("Jump Info")]

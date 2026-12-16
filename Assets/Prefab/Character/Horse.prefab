@@ -962,6 +962,7 @@ GameObject:
   - component: {fileID: 1472723717824223712}
   - component: {fileID: 744924052578877337}
   - component: {fileID: 4012138628122119775}
+  - component: {fileID: 7436826109482335712}
   - component: {fileID: 2775662130524978195}
   - component: {fileID: 4435066885775479166}
   m_Layer: 0
@@ -1080,6 +1081,30 @@ MonoBehaviour:
   CheckMovementInitialOverlaps: 1
   KillVelocityWhenExceedMaxMovementIterations: 1
   KillRemainingMovementWhenExceedMaxMovementIterations: 1
+--- !u!114 &7436826109482335712
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3263592324528091084}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 51be867148e0438ba11f3bc8159beab3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  leadStepDuration: 0.52
+  turnStepDuration: 0.44
+  leadStepReserveTime: 0.6
+  followStepReserveTime: 0.3
+  frontStepTrigger: 0.2
+  hindStepDuration: 0.38
+  hindStepReserve: 0.15
+  hindStepTrigger: 0.30
+  turnStepHeight: 0.10
+  turnStepMaxDrift: 0.45
+  turnStepExitTime: 0.15
+  rootAngleLimit: 10
 --- !u!114 &4012138628122119775
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1104,16 +1129,6 @@ MonoBehaviour:
   <maxTurnSpeed>k__BackingField: 150
   <minTurnSpeed>k__BackingField: 50
   stationaryTurnSpeed: 28
-  <FrontStepReserve>k__BackingField: 0.3
-  <HindStepReserve>k__BackingField: 0.30
-  <FrontStepTrigger>k__BackingField: 0.2
-  <HindStepTrigger>k__BackingField: 0.38
-  <TurnStepMaxDrift>k__BackingField: 0.45
-  <TurnStepHeight>k__BackingField: 0.06
-  <TurnStepDuration>k__BackingField: 0.32
-  <LeadStepDuration>k__BackingField: 0.4
-  <HindStepDuration>k__BackingField: 0.32
-  <TurnStepExitTime>k__BackingField: 0.15
   minJumpForceRate: 0.5
   airVelocitySharpness: 4
   groundVelocitySharpness: 15

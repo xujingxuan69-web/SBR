@@ -44,6 +44,9 @@ public struct HorseFootPoseDebugSnapshot
     public float preTwoBoneLowerLength;
     public float preTwoBoneMaxReach;
     public float preTwoBoneReachExcess;
+    public float turnReachCut;
+    public Vector3 animatedReach, hoofLever, rootArm;
+    public float turnProgress, turnLift;
 }
 
 public struct HorseFootTarget
@@ -52,7 +55,38 @@ public struct HorseFootTarget
     public Vector3 translation;
     public Vector3 anchor;
     public Vector3 up;
-    public float lockWeight;
+    public float lockWeight, rootAngleLimit;
+
+    // arm: Bone_* to Leg1. target: Leg1 to the requested Leg3. Rotate the
+    // arm just far enough to put Leg1 inside the sphere around the target.
+    internal static Quaternion RootCorrection(Vector3 arm, Vector3 target, float reach, float limit)
+    {
+        if (limit <= 0f || reach <= 0f || target.sqrMagnitude <= reach * reach)
+            return Quaternion.identity;
+        Vector3 radial = arm + target;
+        Vector3 axis = Vector3.Cross(arm, radial);
+        float product = arm.magnitude * radial.magnitude;
+        if (product < 1e-7f || axis.sqrMagnitude < 1e-12f) return Quaternion.identity;
+        float cosine = (arm.sqrMagnitude + radial.sqrMagnitude - reach * reach) / (2f * product);
+        float allowed = Mathf.Acos(Mathf.Clamp(cosine, -1f, 1f));
+        float current = Mathf.Atan2(axis.magnitude, Vector3.Dot(arm, radial));
+        float angle = Mathf.Clamp((current - allowed) * Mathf.Rad2Deg, 0f, limit);
+        Quaternion delta = Quaternion.AngleAxis(angle, axis.normalized);
+        return (radial - delta * arm).sqrMagnitude < target.sqrMagnitude ? delta : Quaternion.identity;
+    }
+    public float turnProgress, turnLift;
+    public Vector3 localForward, heading;
+
+    internal Quaternion ApplyHeading(Quaternion animated, Quaternion tilt)
+    {
+        if (lockWeight <= 0f) return tilt;
+        Vector3 from = Vector3.ProjectOnPlane(animated * localForward, up);
+        Vector3 to = Vector3.ProjectOnPlane(heading, up);
+        if (from.sqrMagnitude < 1e-6f || to.sqrMagnitude < 1e-6f) return tilt;
+        float yaw = Vector3.SignedAngle(from, to, up);
+        const float limit = HorseTurnFootController.MaxSupportYaw;
+        return tilt * Quaternion.AngleAxis(Mathf.Clamp(yaw, -limit, limit) * lockWeight, up);
+    }
 }
 
 public struct HorseFootPoseReaderJob : IWeightedAnimationJob
@@ -92,12 +126,17 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         Vector3 leg1WorldPosition = leg1.GetPosition(stream);
         Vector3 leg2WorldPosition = leg2.GetPosition(stream);
         Vector3 footWorldPosition = undo.position + undo.rotation * foot.GetPosition(stream);
-        Quaternion tilt = rotations[2];
+        rotations[0] = undo.rotation * leg3.GetRotation(stream);
         Vector3 lever = footWorldPosition - leg3WorldPosition;
         HorseFootTarget command = groundTargets[0];
+        // Use the same correction for the hoof lever and the target rotation in this evaluation.
+        Quaternion tilt = command.ApplyHeading(rotations[0], rotations[2]);
         Vector3 translation = command.translation;
         // Resolve the world anchor against this evaluation's hoof before Two Bone IK.
         Vector3 groundTargetPositionOffset = translation + (lever - tilt * lever);
+        float turnReachCut = 0f;
+        Vector3 rootArm = legRoot.IsValid(stream) ? postCoreLeg1Position - legRoot.GetPosition(stream) : Vector3.zero;
+        Quaternion localDelta = Quaternion.identity;
         if (command.lockWeight > 0f)
         {
             Vector3 step = Vector3.ProjectOnPlane(command.anchor - footWorldPosition - translation,
@@ -106,6 +145,23 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
             float reach = Vector3.Distance(postCoreLeg1Position, leg2WorldPosition)
                         + Vector3.Distance(leg2WorldPosition, leg3.GetPosition(stream));
             reach = Mathf.Max(0f, reach - HorseFootTarget.ReachMargin * command.lockWeight);
+            float limit = command.rootAngleLimit * command.lockWeight * Mathf.Clamp01(jobWeight.Get(stream));
+            Quaternion delta = HorseFootTarget.RootCorrection(rootArm, baseReach + step, reach, limit);
+            if ((delta.x != 0f || delta.y != 0f || delta.z != 0f) && ikTarget.IsValid(stream))
+            {
+                Quaternion world = legRoot.GetRotation(stream);
+                Quaternion local = legRoot.GetLocalRotation(stream);
+                localDelta = Quaternion.Inverse(world) * delta * world;
+                legRoot.SetLocalRotation(stream, local * localDelta);
+                Vector3 shift = leg1.GetPosition(stream) - postCoreLeg1Position;
+                if ((baseReach + step - shift).sqrMagnitude < (baseReach + step).sqrMagnitude)
+                    baseReach -= shift;
+                else
+                {
+                    legRoot.SetLocalRotation(stream, local);
+                    localDelta = Quaternion.identity;
+                }
+            }
             // Intersect the horizontal step with the reach sphere, preserving terrain height.
             if (step.sqrMagnitude > 1e-8f && (baseReach + step).sqrMagnitude > reach * reach)
             {
@@ -113,13 +169,13 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
                 float along = Vector3.Dot(baseReach, direction);
                 float remaining = reach * reach - baseReach.sqrMagnitude + along * along;
                 float available = Mathf.Sqrt(Mathf.Max(0f, remaining)) - along;
+                turnReachCut = Mathf.Max(0f, step.magnitude - Mathf.Max(0f, available));
                 step = direction * Mathf.Clamp(available, 0f, step.magnitude);
             }
             groundTargetPositionOffset += step;
         }
         float postCoreRequestedTargetDistance = Vector3.Distance(postCoreLeg1Position,
             leg3WorldPosition + groundTargetPositionOffset);
-        rotations[0] = undo.rotation * leg3.GetRotation(stream);
         rotations[1] = undo.rotation * foot.GetRotation(stream);
         if (animatorRoot.IsValid(stream))
         {
@@ -139,8 +195,8 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
 
         if (ikTarget.IsValid(stream))
         {
-            if (legRoot.IsValid(stream) && legRootRotationOffsets.IsCreated)
-                legRoot.SetRotation(stream, legRootRotationOffsets[0] * legRoot.GetRotation(stream));
+            if (legRootRotationOffsets.IsCreated)
+                legRootRotationOffsets[0] = localDelta;
 
             float weight = jobWeight.Get(stream);
             Vector3 animatedTargetPosition = Vector3.Lerp(ikTarget.GetPosition(stream), leg3WorldPosition, weight);
@@ -171,6 +227,12 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
             handleValid = leg1Snapshot.handleValid,
             postCoreLeg1Position = postCoreLeg1Position,
             postCoreRequestedTargetDistance = postCoreRequestedTargetDistance,
+            turnReachCut = turnReachCut,
+            rootArm = rootArm,
+            animatedReach = leg3WorldPosition - postCoreLeg1Position,
+            hoofLever = lever,
+            turnProgress = command.turnProgress,
+            turnLift = command.turnLift,
             preTwoBoneLeg1Position = preTwoBoneLeg1Position,
             preTwoBoneTargetPosition = preTwoBoneTargetPosition,
             preTwoBoneTargetDistance = targetDistance,
@@ -404,12 +466,6 @@ public class HorseFootPoseReader : RigConstraint<HorseFootPoseReaderJob, HorseFo
         if (processCallCount.IsCreated)
             processCallCount[1]++;
         targetWriteFrame = Time.frameCount;
-    }
-
-    internal void SetGroundLegRootRotationOffset(Quaternion rotationOffset)
-    {
-        if (legRootRotationOffsets.IsCreated)
-            legRootRotationOffsets[0] = rotationOffset;
     }
 
     internal void SetGroundIKTargetRotation(Quaternion rotation)
