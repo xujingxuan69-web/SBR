@@ -47017,6 +47017,14 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 7590032848697965919, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: debugBodyPitch
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7590032848697965919, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: debugBodyHeight
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7631734271072849518, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
       value: -7.3022227
@@ -47064,6 +47072,18 @@ PrefabInstance:
     - target: {fileID: 8217394447048413564, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: -0.6713405
+      objectReference: {fileID: 0}
+    - target: {fileID: 8404936483162223579, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: debugOnFootIK
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8404936483162223579, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: debugOnPoseReader
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8404936483162223579, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
+      propertyPath: debugOnFootIKTarget
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8671748634540136930, guid: 6963183600ca3ff448cf2c176110295e, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x

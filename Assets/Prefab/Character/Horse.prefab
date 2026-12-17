@@ -963,6 +963,7 @@ GameObject:
   - component: {fileID: 744924052578877337}
   - component: {fileID: 4012138628122119775}
   - component: {fileID: 7436826109482335712}
+  - component: {fileID: 7144691191638821530}
   - component: {fileID: 2775662130524978195}
   - component: {fileID: 4435066885775479166}
   m_Layer: 0
@@ -1081,6 +1082,19 @@ MonoBehaviour:
   CheckMovementInitialOverlaps: 1
   KillVelocityWhenExceedMaxMovementIterations: 1
   KillRemainingMovementWhenExceedMaxMovementIterations: 1
+--- !u!114 &7144691191638821530
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3263592324528091084}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34450e24a10a4161995192732cbbefca, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  contacts: {fileID: 11400000, guid: 189e6fb088034684bb5e03050a56ef92, type: 2}
 --- !u!114 &7436826109482335712
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1522,7 +1536,6 @@ MonoBehaviour:
   groundProbeHalfLength: 0.08
   groundProbeRadius: 0.06
   groundProbePrediction: 0.05
-  bodyGroundLookAheadDistance: 0.4
   maxGroundSampleHeightDifference: 0.12
   maxGroundSampleNormalAngle: 20
   maxGroundDistance: 0.65
@@ -1542,7 +1555,7 @@ MonoBehaviour:
   liftBodyWeight: 0.5
   debugOnPoseReader: 0
   debugOnFootIK: 0
-  debugOnFootIKTarget: 1
+  debugOnFootIKTarget: 0
   gizmosOnPoseReader: 1
   gizmosOnFootIK: 1
 --- !u!1 &3709589839279436035
@@ -2379,7 +2392,7 @@ MonoBehaviour:
   groundHeightSharpness: 5
   maxGroundHeightOffset: 0.5
   debugBodyPitch: 0
-  debugBodyHeight: 1
+  debugBodyHeight: 0
   bodyPitchDebugInterval: 0.25
   bodyPitchJumpLogThreshold: 2
   bodyHeightDebugInterval: 0.25
@@ -3127,7 +3140,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 0
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 2185210024652205897, guid: eaaf7b4fd53bebb48984e91e53ece345, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 916cf85f61eed3943b800b87b4a69881, type: 2}
   m_Bones:
   - {fileID: 1277842260293843956}
   - {fileID: 9189960819787500786}
@@ -3404,7 +3417,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7910659778283328285}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: dfab71ac39784e269d843f1f34829e16, type: 3}
   m_Name:

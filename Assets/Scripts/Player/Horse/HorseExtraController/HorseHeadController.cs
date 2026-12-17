@@ -1,5 +1,3 @@
-using Cysharp.Threading.Tasks;
-using System.Threading;
 using UnityEngine;
 
 public class HorseHeadController : MonoBehaviour
@@ -10,130 +8,80 @@ public class HorseHeadController : MonoBehaviour
     [SerializeField] private float maxMoveDistance;
     [SerializeField] private float turnSmoothSpeed = 5f;
 
-    private float targetTurnOffset = 0f;
-    private CancellationTokenSource cts;
+    private const float RecoveryRate = 5f;
+    private bool recovering;
+    private float avoidanceSide;
+    private HorseGroundFootIK diagnostics;
+    private HorseBodyController body;
+    private Transform head;
+    private Collider obstacle;
+    private float obstacleDot, obstacleDistance, previousX, previousPitch, nextLog, peakWrite;
+    private Quaternion previousLocal, previousWorld;
+    private int writes, switches;
+    private bool sampled;
 
     private void OnEnable()
     {
         if (player == null) return;
 
-        player.onObstacleInFront += SetHeadByMove;
-        player.onObstacleClear += OnObstacleClear;
+        diagnostics = player.GetComponentInChildren<HorseGroundFootIK>(true);
+        body = player.GetComponentInChildren<HorseBodyController>(true);
+        var origin = player.ObstacleCheckOrigin;
+        head = origin && origin.name == "Bone_Head_end" ? origin.parent : origin;
+        sampled = false;
+        obstacle = null;
+        recovering = false;
+        writes = switches = 0;
+        peakWrite = 0f;
+
         player.onTurn += OnTurn;
     }
 
     private void OnDisable()
     {
-        if (player == null) return;
-
-        player.onObstacleInFront -= SetHeadByMove;
-        player.onObstacleClear -= OnObstacleClear;
-        player.onTurn -= OnTurn;
-
-        cts?.Cancel();
-        cts?.Dispose();
-    }
-
-    private void SetHeadByMove()
-    {
-        if (headTrackingTarget == null || player == null) return;
-
-        cts?.Cancel();
-        cts = new CancellationTokenSource();
-
-        int count = player.GetObstacleInFront();
-        if (count == 0)
-        {
-            SetHeadDefault();
-            return;
-        }
-
-        Collider[] buffer = player.GetObstacleHitBuffer();
-        Vector3 sphereCenter = player.GetObstacleDetectCenter();
-
-        Collider nearest = GetNearestObstacle(buffer, count, sphereCenter);
-        if (nearest == null)
-        {
-            SetHeadDefault();
-            return;
-        }
-
-        Vector3 closestPoint = nearest.ClosestPoint(sphereCenter);
-        float distance = Vector3.Distance(sphereCenter, closestPoint);
-
-        float maxCheckDistance = player.obstacleCheckSphereRadius;
-        float t = 1f - Mathf.Clamp01(distance / maxCheckDistance);
-        float offsetMagnitude = t * maxMoveDistance;
-
-        Vector3 direction = (closestPoint - sphereCenter).normalized;
-        float dot = Vector3.Dot(direction, player.transform.right);
-
-        float side = -Mathf.Sign(dot);
-        if (Mathf.Abs(dot) < 0.01f)
-        {
-            side = 1;
-        }
-
-        float targetX = Mathf.Clamp(side * offsetMagnitude, -maxMoveDistance, maxMoveDistance);
-
-        ApplyHeadPosition(targetX);
-        targetTurnOffset = 0f;
-    }
-
-    private void OnObstacleClear()
-    {
-        if (headTrackingTarget == null || player == null) return;
-
-        if (Mathf.Abs(targetTurnOffset) > 0.01f)
-        {
-            return;
-        }
-
-        float currentX = headTrackingTarget.transform.localPosition.x;
-        if (Mathf.Abs(currentX) > 0.01f)
-        {
-            SetHeadDefault();
-        }
-        else
-        {
-            ApplyHeadPosition(0f);
-        }
+        if (player) player.onTurn -= OnTurn;
     }
 
     private void OnTurn(float turnDirection)
     {
-        if (headTrackingTarget == null || player == null) return;
+        if (!headTrackingTarget || !player) return;
 
-        if (player.IsObstacleInFront())
+        float target = Mathf.Clamp(turnDirection * turnMoveDistance, -maxMoveDistance, maxMoveDistance);
+        float current = headTrackingTarget.transform.localPosition.x;
+        float rate = Mathf.Max(0f, turnSmoothSpeed);
+        Vector3 center = player.GetObstacleDetectCenter();
+        Collider nearest = player.IsObstacleInFront(out int count)
+            ? GetNearestObstacle(player.GetObstacleHitBuffer(), count, center)
+            : null;
+        if (nearest)
         {
-            return;
+            recovering = false;
+            Vector3 delta = nearest.ClosestPoint(center) - center;
+            float distance = delta.magnitude;
+            float dot = Vector3.Dot(delta.normalized, player.transform.right);
+            // Keep the chosen side while head motion moves the probe across the same obstacle.
+            if (nearest != obstacle)
+                avoidanceSide = Mathf.Abs(dot) < 0.01f ? Mathf.Sign(current) : -Mathf.Sign(dot);
+            ObserveObstacle(nearest, dot, distance);
+            float proximity = 1f - Mathf.Clamp01(distance / Mathf.Max(player.obstacleCheckSphereRadius, 0.001f));
+            target = Mathf.Lerp(target, avoidanceSide * maxMoveDistance, proximity);
+            float excess = Mathf.InverseLerp(turnMoveDistance, maxMoveDistance, Mathf.Abs(current));
+            rate *= 1f + 9f * Mathf.Max(proximity, excess);
+        }
+        else
+        {
+            if (obstacle) recovering = true;
+            ObserveObstacle(null);
+            if (recovering) rate = RecoveryRate;
         }
 
-        targetTurnOffset = Mathf.Clamp(turnDirection * turnMoveDistance, -maxMoveDistance, maxMoveDistance);
-
-        cts?.Cancel();
-        cts = new CancellationTokenSource();
-        SmoothTurnTo(targetTurnOffset, cts.Token).Forget();
-    }
-
-    private async UniTask SmoothTurnTo(float targetValue, CancellationToken token)
-    {
-        float currentX = headTrackingTarget.transform.localPosition.x;
-
-        while (Mathf.Abs(currentX - targetValue) > 0.01f)
+        float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-rate * Time.deltaTime));
+        if (Mathf.Abs(next - target) < 0.01f)
         {
-            if (token.IsCancellationRequested)
-            {
-                return;
-            }
-
-            currentX = Mathf.Lerp(currentX, targetValue, Time.deltaTime * turnSmoothSpeed);
-            ApplyHeadPosition(currentX);
-
-            await UniTask.Yield();
+            next = target;
+            recovering = false;
         }
-
-        ApplyHeadPosition(targetValue);
+        if (next != current) ApplyHeadPosition(next);
     }
 
     private void ApplyHeadPosition(float offset)
@@ -141,19 +89,61 @@ public class HorseHeadController : MonoBehaviour
         if (headTrackingTarget == null) return;
 
         Vector3 localPos = headTrackingTarget.transform.localPosition;
+        if (diagnostics && diagnostics.DebugOnFootIKTarget)
+        {
+            writes++;
+            peakWrite = Mathf.Max(peakWrite, Mathf.Abs(offset - localPos.x));
+        }
         localPos.x = offset;
         headTrackingTarget.transform.localPosition = localPos;
     }
 
-    private void SetHeadDefault()
+    private void ObserveObstacle(Collider hit, float dot = 0f, float distance = 0f)
     {
-        if (headTrackingTarget == null) return;
+        if (obstacle != hit) switches++;
+        obstacle = hit;
+        obstacleDot = dot;
+        obstacleDistance = distance;
+    }
 
-        cts?.Cancel();
-        cts = new CancellationTokenSource();
+    private void LateUpdate()
+    {
+        if (!diagnostics || !diagnostics.DebugOnFootIKTarget || !head || !headTrackingTarget || !player)
+        {
+            sampled = false;
+            return;
+        }
 
-        targetTurnOffset = 0f;
-        SmoothTurnTo(0f, cts.Token).Forget();
+        float x = headTrackingTarget.transform.localPosition.x;
+        float pitch = body ? body.BodyPitch : float.NaN;
+        Quaternion local = head.localRotation;
+        Quaternion world = head.rotation;
+        float dx = sampled ? x - previousX : 0f;
+        float dp = sampled ? Mathf.DeltaAngle(previousPitch, pitch) : 0f;
+        float dl = sampled ? Quaternion.Angle(previousLocal, local) : 0f;
+        float dw = sampled ? Quaternion.Angle(previousWorld, world) : 0f;
+        // Keep the previous rendered frame as baseline even between periodic reports.
+        if (!sampled || switches > 0 || peakWrite > 0.05f || Mathf.Abs(dx) > 0.05f ||
+            dl > 2f || dw > 3f || Mathf.Abs(dp) > 1f || Time.unscaledTime >= nextLog)
+        {
+            string hit = obstacle ? $"{obstacle.name}#{obstacle.GetInstanceID()}" : "none";
+            int layer = obstacle ? obstacle.gameObject.layer : -1;
+            string layerName = layer >= 0 ? LayerMask.LayerToName(layer) : "none";
+            bool self = obstacle && obstacle.transform.IsChildOf(player.transform);
+            Debug.Log($"[HorseHead] frame={Time.frameCount}, fixedTime={Time.fixedTime:F3}, yawRate={player.TurnYawRate:F2}, " +
+                      $"avoiding={obstacle != null}, hit={hit}, layer={layerName}({layer}), self={self}, switches={switches}, " +
+                      $"distance={obstacleDistance:F3}, dot={obstacleDot:F4}, targetX={x:F4}, deltaX={dx:F4}, writes={writes}, peakWrite={peakWrite:F4}, " +
+                      $"headLocal={local.eulerAngles:F2}, headWorld={world.eulerAngles:F2}, localDelta={dl:F3}, worldDelta={dw:F3}, " +
+                      $"bodyPitch={pitch:F2}, pitchDelta={dp:F3}", this);
+            nextLog = Time.unscaledTime + 0.25f;
+        }
+        previousX = x;
+        previousPitch = pitch;
+        previousLocal = local;
+        previousWorld = world;
+        sampled = true;
+        switches = writes = 0;
+        peakWrite = 0f;
     }
 
     private Collider GetNearestObstacle(Collider[] buffer, int count, Vector3 referencePos)

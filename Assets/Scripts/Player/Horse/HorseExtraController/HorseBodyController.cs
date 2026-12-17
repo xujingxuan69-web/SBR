@@ -27,9 +27,8 @@ public class HorseBodyController : MonoBehaviour
     private Vector3 baseModelRootLocalPosition;
     private Vector3 basePelvisLocalPosition;
     private Quaternion basePelvisLocalRotation;
-    private Vector3 lastGroundNormal = Vector3.up;
-    private bool hasGroundNormal;
     private float pitchAngle;
+    internal float BodyPitch => pitchAngle;
     private float bodyHeightOffset;
     private float pelvisPitchAngle;
     private float nextBodyPitchDebugTime;
@@ -75,12 +74,6 @@ public class HorseBodyController : MonoBehaviour
         float blend = Mathf.Clamp01(Time.fixedDeltaTime * groundRotationRatio);
 
         var grounding = motor.GroundingStatus;
-        if (grounding.FoundAnyGround && grounding.GroundNormal.sqrMagnitude > 0.0001f)
-        {
-            lastGroundNormal = grounding.GroundNormal.normalized;
-            hasGroundNormal = true;
-        }
-
         Vector3 supportPoint = Vector3.zero;
         Vector3 slopeForward = Vector3.zero;
         bool hasFootFrame = groundFootIK &&
@@ -89,28 +82,9 @@ public class HorseBodyController : MonoBehaviour
         bool isAirborneState = player.stateMachine != null &&
                                (player.stateMachine.currentState == player.jumpState ||
                                 player.stateMachine.currentState == player.airState);
-        float targetPitchAngle;
-
-        if (hasFootFrame && hasGroundContext)
-        {
-            targetPitchAngle = Vector3.SignedAngle(currentForward, slopeForward, currentRight);
-            lastGroundNormal = Vector3.Cross(slopeForward, currentRight).normalized;
-            hasGroundNormal = true;
-        }
-        else if (grounding.FoundAnyGround && hasGroundNormal)
-        {
-            targetPitchAngle = GetPitchFromNormal(lastGroundNormal, flatForward, currentForward,
-                currentRight, characterUp);
-        }
-        else if ((player.HasGroundingGrace || player.IsBlockedBySteepSlope) && hasGroundNormal)
-        {
-            targetPitchAngle = GetPitchFromNormal(lastGroundNormal, flatForward, currentForward,
-                currentRight, characterUp);
-        }
-        else
-        {
-            targetPitchAngle = Vector3.SignedAngle(currentForward, flatForward, currentRight);
-        }
+        float targetPitchAngle = hasFootFrame && hasGroundContext
+            ? Vector3.SignedAngle(currentForward, slopeForward, currentRight)
+            : 0f;
 
         pitchAngle = Mathf.Clamp(Mathf.LerpAngle(pitchAngle, targetPitchAngle, blend),
             -maxRotationAngle, maxRotationAngle);
@@ -139,7 +113,7 @@ public class HorseBodyController : MonoBehaviour
                       $"foundAnyGround={grounding.FoundAnyGround}, stable={grounding.IsStableOnGround}, " +
                       $"groundNormal={grounding.GroundNormal:F3}, grace={player.HasGroundingGrace}, " +
                       $"blockedBySteepSlope={player.IsBlockedBySteepSlope}, airborne={isAirborneState}, " +
-                      $"targetPitch={targetPitchAngle:F2}, pitch={pitchAngle:F2}, pitchDelta={pitchDelta:F2}, " +
+                      $"hasFootFrame={hasFootFrame}, targetPitch={targetPitchAngle:F2}, pitch={pitchAngle:F2}, pitchDelta={pitchDelta:F2}, " +
                       $"modelLocalRotation={modelRoot.localEulerAngles:F2}, jumpDetected={pitchJump}", this);
         }
 
@@ -221,15 +195,6 @@ public class HorseBodyController : MonoBehaviour
         return (diagnostics.validMask & (1 << index)) != 0
             ? diagnostics.footOffsets[index].ToString("F4")
             : "n/a";
-    }
-
-    private static float GetPitchFromNormal(Vector3 groundNormal, Vector3 flatForward,
-        Vector3 currentForward, Vector3 currentRight, Vector3 characterUp)
-    {
-        float normalUp = Vector3.Dot(groundNormal, characterUp);
-        float normalForward = Vector3.Dot(groundNormal, flatForward);
-        Vector3 slopeForward = (normalUp * flatForward - characterUp * normalForward).normalized;
-        return Vector3.SignedAngle(currentForward, slopeForward, currentRight);
     }
 
 }

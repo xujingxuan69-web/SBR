@@ -45,6 +45,7 @@ public struct HorseFootPoseDebugSnapshot
     public float preTwoBoneMaxReach;
     public float preTwoBoneReachExcess;
     public float turnReachCut;
+    public Vector3 stepBeforeReach, stepAfterReach;
     public Vector3 animatedReach, hoofLever, rootArm;
     public float turnProgress, turnLift;
 }
@@ -53,9 +54,23 @@ public struct HorseFootTarget
 {
     internal const float ReachMargin = 0.005f;
     public Vector3 translation;
+    public Vector3 groundPoint, groundNormal;
+    public float maxPenetrationLift;
+    public bool tracePose, traceTarget;
+
+    // Distance along the proposed step to the far side of the leg's reach sphere.
+    internal static float StepCapacity(Vector3 leg, Vector3 direction, float reach)
+    {
+        float along = Vector3.Dot(leg, direction);
+        float remaining = reach * reach - leg.sqrMagnitude + along * along;
+        return Mathf.Max(0f, Mathf.Sqrt(Mathf.Max(0f, remaining)) - along);
+    }
+
     public Vector3 anchor;
     public Vector3 up;
-    public float lockWeight, rootAngleLimit;
+    public float lockWeight, anchorWeight, rootAngleLimit;
+    public Vector3 turnOffset, reverseLocal;
+    public float reverseWeight;
 
     // arm: Bone_* to Leg1. target: Leg1 to the requested Leg3. Rotate the
     // arm just far enough to put Leg1 inside the sphere around the target.
@@ -129,23 +144,35 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         rotations[0] = undo.rotation * leg3.GetRotation(stream);
         Vector3 lever = footWorldPosition - leg3WorldPosition;
         HorseFootTarget command = groundTargets[0];
+        Vector3 swingOffset = command.turnOffset;
         // Use the same correction for the hoof lever and the target rotation in this evaluation.
         Quaternion tilt = command.ApplyHeading(rotations[0], rotations[2]);
         Vector3 translation = command.translation;
+        // Resolve backing against this evaluation, before the Two Bone solve.
+        if (command.reverseWeight > 0f && animatorRoot.IsValid(stream))
+        {
+            Vector3 target = animatorRoot.GetPosition(stream) + animatorRoot.GetRotation(stream) *
+                Vector3.Scale(command.reverseLocal, animatorRoot.GetLocalScale(stream));
+            Vector3 delta = (target - footWorldPosition) * command.reverseWeight;
+            swingOffset += Vector3.ProjectOnPlane(delta, command.up);
+            translation += Vector3.Project(delta, command.up);
+        }
         // Resolve the world anchor against this evaluation's hoof before Two Bone IK.
         Vector3 groundTargetPositionOffset = translation + (lever - tilt * lever);
         float turnReachCut = 0f;
+        Vector3 stepBeforeReach = Vector3.zero, stepAfterReach = Vector3.zero;
         Vector3 rootArm = legRoot.IsValid(stream) ? postCoreLeg1Position - legRoot.GetPosition(stream) : Vector3.zero;
         Quaternion localDelta = Quaternion.identity;
-        if (command.lockWeight > 0f)
+        float reachWeight = Mathf.Max(command.anchorWeight, Mathf.Clamp01(swingOffset.magnitude / 0.1f));
+        if (reachWeight > 0f)
         {
-            Vector3 step = Vector3.ProjectOnPlane(command.anchor - footWorldPosition - translation,
-                command.up) * command.lockWeight;
+            Vector3 deltaToAnchor = command.anchor - footWorldPosition - translation;
+            Vector3 step = swingOffset + Vector3.ProjectOnPlane(deltaToAnchor, command.up) * command.anchorWeight;
             Vector3 baseReach = leg3WorldPosition + groundTargetPositionOffset - postCoreLeg1Position;
             float reach = Vector3.Distance(postCoreLeg1Position, leg2WorldPosition)
                         + Vector3.Distance(leg2WorldPosition, leg3.GetPosition(stream));
-            reach = Mathf.Max(0f, reach - HorseFootTarget.ReachMargin * command.lockWeight);
-            float limit = command.rootAngleLimit * command.lockWeight * Mathf.Clamp01(jobWeight.Get(stream));
+            reach = Mathf.Max(0f, reach - HorseFootTarget.ReachMargin * reachWeight);
+            float limit = command.rootAngleLimit * reachWeight * Mathf.Clamp01(jobWeight.Get(stream));
             Quaternion delta = HorseFootTarget.RootCorrection(rootArm, baseReach + step, reach, limit);
             if ((delta.x != 0f || delta.y != 0f || delta.z != 0f) && ikTarget.IsValid(stream))
             {
@@ -154,7 +181,8 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
                 localDelta = Quaternion.Inverse(world) * delta * world;
                 legRoot.SetLocalRotation(stream, local * localDelta);
                 Vector3 shift = leg1.GetPosition(stream) - postCoreLeg1Position;
-                if ((baseReach + step - shift).sqrMagnitude < (baseReach + step).sqrMagnitude)
+                float correctedDistanceSq = (baseReach + step - shift).sqrMagnitude;
+                if (correctedDistanceSq < (baseReach + step).sqrMagnitude)
                     baseReach -= shift;
                 else
                 {
@@ -162,20 +190,27 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
                     localDelta = Quaternion.identity;
                 }
             }
+            stepBeforeReach = step;
             // Intersect the horizontal step with the reach sphere, preserving terrain height.
             if (step.sqrMagnitude > 1e-8f && (baseReach + step).sqrMagnitude > reach * reach)
             {
                 Vector3 direction = step.normalized;
-                float along = Vector3.Dot(baseReach, direction);
-                float remaining = reach * reach - baseReach.sqrMagnitude + along * along;
-                float available = Mathf.Sqrt(Mathf.Max(0f, remaining)) - along;
-                turnReachCut = Mathf.Max(0f, step.magnitude - Mathf.Max(0f, available));
-                step = direction * Mathf.Clamp(available, 0f, step.magnitude);
+                float available = HorseFootTarget.StepCapacity(baseReach, direction, reach);
+                turnReachCut = Mathf.Max(0f, step.magnitude - available);
+                step = direction * Mathf.Min(available, step.magnitude);
             }
+            stepAfterReach = step;
             groundTargetPositionOffset += step;
         }
-        float postCoreRequestedTargetDistance = Vector3.Distance(postCoreLeg1Position,
-            leg3WorldPosition + groundTargetPositionOffset);
+        // The rotated hoof lever cancels at the tip. Only lift the final hoof, never move its anchor.
+        if (command.maxPenetrationLift > 0f)
+        {
+            float normalUp = Vector3.Dot(command.groundNormal, command.up);
+            Vector3 hoof = footWorldPosition + translation + stepAfterReach;
+            float depth = Vector3.Dot(command.groundPoint - hoof, command.groundNormal);
+            if (depth > 0f && normalUp > 0.01f)
+                groundTargetPositionOffset += command.up * Mathf.Min(depth / normalUp, command.maxPenetrationLift);
+        }
         rotations[1] = undo.rotation * foot.GetRotation(stream);
         if (animatorRoot.IsValid(stream))
         {
@@ -205,42 +240,42 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
             positions[2] = ikTarget.GetPosition(stream);
         }
 
-        HorseFootPoseDebugSnapshot leg1Snapshot = ReadAnimatedPose(stream, leg1);
-        debugSnapshots[0] = leg1Snapshot;
-        debugSnapshots[1] = ReadAnimatedPose(stream, leg2);
-        debugSnapshots[2] = ReadAnimatedPose(stream, leg3);
-        debugSnapshots[3] = ReadAnimatedPose(stream, foot);
-
+        // Planning always needs the sampled reach, even with all tracing disabled.
+        HorseFootPoseDebugSnapshot pose = default;
+        if (command.tracePose)
+        {
+            pose = ReadAnimatedPose(stream, leg1);
+            debugSnapshots[1] = ReadAnimatedPose(stream, leg2);
+            debugSnapshots[2] = ReadAnimatedPose(stream, leg3);
+            debugSnapshots[3] = ReadAnimatedPose(stream, foot);
+        }
+        pose.rootArm = rootArm;
+        pose.animatedReach = leg3WorldPosition - postCoreLeg1Position;
+        pose.hoofLever = lever;
         Vector3 preTwoBoneLeg1Position = leg1.GetPosition(stream);
         Vector3 preTwoBoneLeg2Position = leg2.GetPosition(stream);
         Vector3 preTwoBoneLeg3Position = leg3.GetPosition(stream);
-        Vector3 preTwoBoneTargetPosition = ikTarget.GetPosition(stream);
         float upperLength = Vector3.Distance(preTwoBoneLeg1Position, preTwoBoneLeg2Position);
         float lowerLength = Vector3.Distance(preTwoBoneLeg2Position, preTwoBoneLeg3Position);
-        float targetDistance = Vector3.Distance(preTwoBoneLeg1Position, preTwoBoneTargetPosition);
-        debugSnapshots[0] = new HorseFootPoseDebugSnapshot
+        pose.preTwoBoneMaxReach = upperLength + lowerLength;
+        if (command.traceTarget)
         {
-            beforePosition = leg1Snapshot.beforePosition,
-            beforeRotation = leg1Snapshot.beforeRotation,
-            afterPosition = leg1Snapshot.afterPosition,
-            afterRotation = leg1Snapshot.afterRotation,
-            handleValid = leg1Snapshot.handleValid,
-            postCoreLeg1Position = postCoreLeg1Position,
-            postCoreRequestedTargetDistance = postCoreRequestedTargetDistance,
-            turnReachCut = turnReachCut,
-            rootArm = rootArm,
-            animatedReach = leg3WorldPosition - postCoreLeg1Position,
-            hoofLever = lever,
-            turnProgress = command.turnProgress,
-            turnLift = command.turnLift,
-            preTwoBoneLeg1Position = preTwoBoneLeg1Position,
-            preTwoBoneTargetPosition = preTwoBoneTargetPosition,
-            preTwoBoneTargetDistance = targetDistance,
-            preTwoBoneUpperLength = upperLength,
-            preTwoBoneLowerLength = lowerLength,
-            preTwoBoneMaxReach = upperLength + lowerLength,
-            preTwoBoneReachExcess = Mathf.Max(0f, targetDistance - upperLength - lowerLength)
-        };
+            pose.postCoreLeg1Position = postCoreLeg1Position;
+            pose.postCoreRequestedTargetDistance = Vector3.Distance(postCoreLeg1Position,
+                leg3WorldPosition + groundTargetPositionOffset);
+            pose.turnReachCut = turnReachCut;
+            pose.stepBeforeReach = stepBeforeReach;
+            pose.stepAfterReach = stepAfterReach;
+            pose.turnProgress = command.turnProgress;
+            pose.turnLift = command.turnLift;
+            pose.preTwoBoneLeg1Position = preTwoBoneLeg1Position;
+            pose.preTwoBoneTargetPosition = ikTarget.GetPosition(stream);
+            pose.preTwoBoneTargetDistance = Vector3.Distance(preTwoBoneLeg1Position, pose.preTwoBoneTargetPosition);
+            pose.preTwoBoneUpperLength = upperLength;
+            pose.preTwoBoneLowerLength = lowerLength;
+            pose.preTwoBoneReachExcess = Mathf.Max(0f, pose.preTwoBoneTargetDistance - pose.preTwoBoneMaxReach);
+        }
+        debugSnapshots[0] = pose;
     }
 
     private static Vector3 DivideVector3(Vector3 value, Vector3 divisor)

@@ -10,6 +10,7 @@ public class Horse : Entity
 
     [SerializeField, Min(0f)] private float stationaryTurnSpeed = 28f;
     public float TurnYawRate { get; private set; }
+    internal float StationaryYawRate => turnInput * stationaryTurnSpeed;
 
     [MergeHeader("Jump Info")]
     [SerializeField] private float minJumpForceRate;
@@ -23,6 +24,7 @@ public class Horse : Entity
     [MergeHeader("Collision Detection")]
     [SerializeField] private LayerMask obstacleLayer;
     [SerializeField, Tooltip("Animated head transform used as the obstacle detection anchor.")] private Transform obstacleCheckOrigin;
+    internal Transform ObstacleCheckOrigin => obstacleCheckOrigin;
     [SerializeField, Tooltip("Additional offset from the head anchor, expressed in horse-local axes.")] private Vector3 obstacleCheckSphereOffset;
     [field: SerializeField] public float obstacleCheckSphereRadius { get; private set; } = 0.6f;
 
@@ -251,7 +253,7 @@ public class Horse : Entity
         for (int i = 0; i < hitCount; i++)
         {
             Collider hit = obstacleHitBuffer[i];
-            if (!SupportsClosestPoint(hit))
+            if (!SupportsClosestPoint(hit) || hit.transform.IsChildOf(transform))
                 continue;
 
             obstacleHitBuffer[supportedCount++] = hit;
@@ -264,9 +266,11 @@ public class Horse : Entity
         collider is BoxCollider || collider is SphereCollider || collider is CapsuleCollider ||
         collider is MeshCollider meshCollider && meshCollider.convex;
 
-    public bool IsObstacleInFront()
+    public bool IsObstacleInFront() => IsObstacleInFront(out _);
+
+    internal bool IsObstacleInFront(out int count)
     {
-        int count = GetObstacleInFront();
+        count = GetObstacleInFront();
         if (count > 0)
         {
             onObstacleInFront?.Invoke();

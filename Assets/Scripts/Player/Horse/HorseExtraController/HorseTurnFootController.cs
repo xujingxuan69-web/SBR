@@ -59,6 +59,95 @@ public sealed class HorseTurnFootController : MonoBehaviour
 
     private readonly TurnFoot[] turnFeet = new TurnFoot[4];
     private float turnWeight;
+    internal float DriftLimit => Mathf.Max(0.01f, turnStepMaxDrift);
+    private float previousSpeed;
+    internal bool TargetStationary { get; private set; }
+
+    // The two endpoints are the moving animation and the stationary world anchor.
+    // Keep a separate residual for each hoof, including interrupted transitions.
+    internal struct PlanarHandoff
+    {
+        private bool initialized, stationary;
+        private Vector3 lastPosition, lastVelocity, lastTravel, offset, velocity;
+        private float elapsed, duration;
+
+        internal bool NeedsPreview(bool useAnchor) =>
+            initialized && (stationary != useAnchor || elapsed < duration);
+
+        internal Vector3 Evaluate(Vector3 travel, Vector3 anchor, bool useAnchor,
+            Vector3 up, float dt, float window)
+        {
+            Vector3 target = useAnchor ? anchor : travel;
+            if (dt <= 0f) { this = default; return Vector3.zero; }
+            if (initialized && stationary != useAnchor)
+            {
+                // At capture the anchor is at rest. On release the moving pose
+                // has already been sampled while the hoof was planted.
+                Vector3 previousTarget = useAnchor ? anchor : lastTravel;
+                offset = Vector3.ProjectOnPlane(lastPosition - previousTarget, up);
+                velocity = Vector3.ProjectOnPlane(lastVelocity - (target - previousTarget) / dt, up);
+                elapsed = 0f;
+                duration = Mathf.Max(0f, window);
+            }
+            stationary = useAnchor;
+            elapsed += dt;
+            Vector3 residual = Vector3.zero;
+            if (elapsed < duration)
+            {
+                // Cubic Hermite: match the outgoing position and velocity, then
+                // reach zero displacement and zero derivative at the end.
+                float t = elapsed / duration;
+                float u = 1f - t;
+                residual = Vector3.ProjectOnPlane(
+                    (offset * (1f + 2f * t) + velocity * elapsed) * (u * u), up);
+            }
+            Vector3 position = target + residual;
+            lastVelocity = initialized ? (position - lastPosition) / dt : Vector3.zero;
+            lastPosition = position;
+            lastTravel = travel;
+            initialized = true;
+            return residual;
+        }
+    }
+
+    private readonly PlanarHandoff[] handoffs = new PlanarHandoff[4];
+
+    internal Vector3 Handoff(int index, Vector3 travel, Vector3 anchor, Vector3 up, float dt,
+        bool preview = false)
+    {
+        if (preview)
+        {
+            if (!handoffs[index].NeedsPreview(TargetStationary)) return Vector3.zero;
+            var copy = handoffs[index];
+            return copy.Evaluate(travel, anchor, TargetStationary, up, dt, turnStepExitTime * 2f);
+        }
+        return handoffs[index].Evaluate(travel, anchor, TargetStationary, up, dt,
+            turnStepExitTime * 2f);
+    }
+    private struct LiftExit
+    {
+        public float time, duration, start, height;
+    }
+    private readonly LiftExit[] exits = new LiftExit[4];
+
+    // A moving hoof can finish its vertical arc after releasing its world anchor.
+    private void AdvanceLiftExit(float dt, bool leaving)
+    {
+        for (int i = 0; i < exits.Length; i++)
+        {
+            ref LiftExit exit = ref exits[i];
+            if (!leaving) { exit = default; continue; }
+            ref TurnFoot foot = ref turnFeet[i];
+            if (exit.duration == 0f && turnWeight > 0f && foot.swinging && foot.duration > 0f)
+            {
+                float remaining = foot.duration - foot.elapsed;
+                exit.duration = Mathf.Min(remaining, 2f * turnStepExitTime);
+                exit.start = foot.elapsed / foot.duration;
+                exit.height = foot.peakLift * HandoffWeight(turnWeight, true, foot.lift, foot.peakLift);
+            }
+            exit.time += dt;
+        }
+    }
     private int turnDirection;
     private Vector3 hindSupportSlide;
     private bool leadPending;
@@ -85,13 +174,48 @@ public sealed class HorseTurnFootController : MonoBehaviour
     private void OnDisable()
     {
         turnWeight = 0f;
+        previousSpeed = 0f;
+        System.Array.Clear(exits, 0, exits.Length);
+        System.Array.Clear(handoffs, 0, handoffs.Length);
+        TargetStationary = false;
         settlingTurn = false;
+    }
+
+    internal static float HandoffWeight(float remaining, bool swinging, float lift, float peak)
+    {
+        float airborne = swinging && peak > 0f ? Mathf.Clamp01(lift / peak) : 0f;
+        float t = Mathf.SmoothStep(0f, 1f, remaining);
+        return t + airborne * t * (1f - t);
+    }
+
+    private float LiftCurve(int index, float t)
+    {
+        if (index < 2) return frontLift.Evaluate(t);
+        float phase = t < 0.45f ? t / 0.45f : (1f - t) / 0.55f;
+        return Mathf.SmoothStep(0f, 1f, phase);
     }
 
     internal float GetStep(int index, Vector3 animatedHoof, Vector3 lockUp, out TurnFoot turn, out Vector3 step)
     {
         float lockWeight = index < turnFeet.Length ? turnWeight : 0f;
         turn = lockWeight > 0f ? turnFeet[index] : default;
+        if (lockWeight > 0f && lockWeight < 1f)
+        {
+            // Release planted feet first. A raised hoof keeps its arc while the
+            // same exit window blends it toward the moving pose.
+            lockWeight = HandoffWeight(lockWeight, turn.swinging, turn.lift, turn.peakLift);
+        }
+        turn.lift *= lockWeight;
+        if (index < exits.Length)
+        {
+            ref LiftExit exit = ref exits[index];
+            if (exit.time < exit.duration)
+            {
+                float phase = Mathf.Lerp(exit.start, 1f, exit.time / exit.duration);
+                float height = LiftCurve(index, phase);
+                turn.lift = Mathf.Max(turn.lift, height * exit.height);
+            }
+        }
         step = Vector3.zero;
         if (lockWeight > 0f)
         {
@@ -106,11 +230,15 @@ public sealed class HorseTurnFootController : MonoBehaviour
     // Called once per sampled pose by Ground IK, before terrain sampling and target writes.
     internal void AdvanceTurn(HorseGroundFootIK source, HorseFootPoseReader[] readers, bool allowGroundIK, float dt)
     {
+        TargetStationary = false;
         groundIK = source;
         feet = readers;
         if (!allowGroundIK || !horse || !horse.IsStableGrounded || feet.Length < 4)
         {
             turnWeight = 0f;
+            previousSpeed = 0f;
+            System.Array.Clear(exits, 0, exits.Length);
+            System.Array.Clear(handoffs, 0, handoffs.Length);
             settlingTurn = false;
             return;
         }
@@ -119,38 +247,57 @@ public sealed class HorseTurnFootController : MonoBehaviour
             ReadStepResults();
         Vector3 up = horse.transform.up;
         float speed = Mathf.Abs(horse.horizontalSpeed);
-        bool turning = speed < 0.5f && Mathf.Abs(horse.TurnYawRate) > 0.01f;
+        bool stoppedThisPose = previousSpeed > 0.1f && !horse.IsMoving;
+        float speedDrop = previousSpeed - speed;
+        previousSpeed = speed;
+        bool steering = Mathf.Abs(horse.TurnYawRate) > 0.01f;
+        float stationaryShare = steering ? 1f - HorseLocomotionFootController.TravelBlend(speed) : 0f;
+        // KCC may still report the travelling yaw on the first stationary sample.
+        // Start only the opening hoof while braking. Use the upcoming stationary
+        // heading, not the faster yaw or the reversed steering of a backing horse.
+        bool entering = stationaryShare > 0f && horse.horizontalSpeed >= 0f &&
+            horse.StationaryYawRate * horse.TurnYawRate > 0f &&
+            (horse.IsMoving || stoppedThisPose) && speedDrop > 0f &&
+            (speed - 0.1f) * dt <= speedDrop * turnStepExitTime;
+        bool turning = entering || (steering && !horse.IsMoving && !stoppedThisPose);
+        AdvanceLiftExit(dt, horse.IsMoving && !entering);
         if (turnWeight == 0f)
         {
-            if (!turning) return;
+            if (stationaryShare <= 0f || (horse.IsMoving && !entering)) return;
             for (int i = 0; i < 4; i++)
             {
                 if (!feet[i] || !feet[i].HasSampledPose || !feet[i].FootTransform) return;
                 traces[i] = new StepTrace { supportStart = Time.fixedTime };
                 // Calibrate each bone separately: mirrored legs need not share a local forward axis.
                 Vector3 forward = horse.transform.forward;
+                // Capture the solved hoof, including the outgoing travel correction.
+                Vector3 start = feet[i].FootTransform.position;
                 turnFeet[i] = new TurnFoot
                 {
-                    point = feet[i].SampledFootPosition,
-                    landing = feet[i].SampledFootPosition,
+                    point = start,
+                    landing = start,
                     localForward = Quaternion.Inverse(feet[i].SampledLeg3Rotation) * forward,
                     heading = forward
                 };
             }
-            turnWeight = 1f;
             turnDirection = 0;
+            hindSupportSlide = Vector3.zero;
         }
 
-        // Finish a stationary turn with recovery steps. Fade only when travelling.
-        bool release = !turning && (horse.IsMoving || turnWeight < 1f);
-        if (release || turnWeight < 1f)
+        // Keep one continuous blend through stops, restarts and changes of direction.
+        // During the overlap the other three hooves stay in support.
+        bool release = horse.IsMoving || (stoppedThisPose && steering) || (!steering && !settlingTurn);
+        float targetWeight = steering && (!horse.IsMoving || entering) ? stationaryShare : release ? 0f : 1f;
+        if (targetWeight <= 0f && turnWeight <= 0f) return;
+        if (turnWeight != targetWeight)
         {
             turnWeight = turnStepExitTime > 0f
-                ? Mathf.MoveTowards(turnWeight, release ? 0f : 1f, dt / turnStepExitTime)
-                : (release ? 0f : 1f);
+                ? Mathf.MoveTowards(turnWeight, targetWeight, dt / turnStepExitTime)
+                : targetWeight;
             if (turnWeight == 0f) return;
         }
 
+        TargetStationary = targetWeight > 0f;
         int direction = turning ? (horse.TurnYawRate > 0f ? 1 : -1) : 0;
         if (direction != turnDirection)
         {
@@ -189,6 +336,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
             if (!feet[i] || !feet[i].HasSampledPose || !feet[i].FootTransform)
             {
                 turnWeight = 0f;
+                TargetStationary = false;
                 return;
             }
             ref TurnFoot foot = ref turnFeet[i];
@@ -212,8 +360,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
                 foot.point = i < 2
                     ? FrontStepArc(foot.point, foot.landing, center, up, remainingBlend)
                     : Vector3.Lerp(foot.point, foot.landing, remainingBlend);
-                float liftPhase = t < 0.45f ? t / 0.45f : (1f - t) / 0.55f;
-                float height = i < 2 ? frontLift.Evaluate(t) : Mathf.SmoothStep(0f, 1f, liftPhase);
+                float height = LiftCurve(i, t);
                 foot.lift = foot.peakLift * (height + foot.liftBias * height * (1f - height));
                 foot.swinging = t < 1f;
                 if (!foot.swinging)
@@ -287,7 +434,16 @@ public sealed class HorseTurnFootController : MonoBehaviour
                 hindReason = reason;
             }
         }
-        if (release) return;
+        if (release)
+        {
+            if (entering && leadPending && !turnFeet[insideFront].swinging)
+            {
+                BeginTurnStep(insideFront, direction, up, center, limit, StepReason.Opening, true);
+                leadPending = false;
+                waitingForFollow = true;
+            }
+            return;
+        }
 
         bool leadFront = turning && NeedsLeadStep(1 - insideFront, frontTrigger, leadStepDuration, center, up);
         Vector3 right = Vector3.ProjectOnPlane(horse.transform.right, up).normalized;
@@ -338,7 +494,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
         if (!turning && !anySwing)
         {
             settlingTurn = false;
-            turnWeight = Mathf.MoveTowards(turnWeight, 0f, dt / Mathf.Max(dt, turnStepExitTime));
+            // Fade through the same weight path on the following update.
         }
     }
 
@@ -550,7 +706,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
         }
     }
 
-    private void BeginTurnStep(int leader, int direction, Vector3 up, Vector3 center, float limit, StepReason reason)
+    private void BeginTurnStep(int leader, int direction, Vector3 up, Vector3 center, float limit, StepReason reason, bool entering = false)
     {
         ref TurnFoot moving = ref turnFeet[leader];
         ref StepTrace trace = ref traces[leader];
@@ -560,7 +716,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
         bool turning = direction != 0;
         int insideFront = direction > 0 ? 1 : 0;
         moving.elapsed = 0f;
-        moving.yawRate = horse.TurnYawRate;
+        moving.yawRate = entering ? horse.StationaryYawRate : horse.TurnYawRate;
         moving.duration = Mathf.Max(0.04f, leader >= 2 ? hindStepDuration :
             turning && leader == insideFront ? leadStepDuration : turnStepDuration);
         moving.landing = feet[leader].SampledFootPosition;
@@ -571,7 +727,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
             Quaternion yaw = Quaternion.AngleAxis(moving.yawRate * moving.duration, up);
             Vector3 atTouchdown = yaw * radius;
             moving.landing += atTouchdown - radius;
-            if (horse.IsMoving)
+            if (horse.IsMoving && !entering)
                 moving.landing += Vector3.ProjectOnPlane(horse.transform.forward, up) * (horse.horizontalSpeed * moving.duration);
             if (leader < 2)
             {
