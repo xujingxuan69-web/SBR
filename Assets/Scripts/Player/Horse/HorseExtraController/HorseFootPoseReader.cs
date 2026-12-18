@@ -119,6 +119,8 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
     public TransformStreamHandle foot;
     public TransformStreamHandle ikTarget;
     public TransformStreamHandle animatorRoot;
+    public FloatProperty frontHintWeight;
+    public float configuredHintWeight;
     [ReadOnly] public NativeArray<Pose> undoPelvis;
     public int undoIndex;
     public bool ownsIdentityPose;
@@ -289,6 +291,16 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         float upperLength = Vector3.Distance(preTwoBoneLeg1Position, preTwoBoneLeg2Position);
         float lowerLength = Vector3.Distance(preTwoBoneLeg2Position, preTwoBoneLeg3Position);
         pose.preTwoBoneMaxReach = upperLength + lowerLength;
+        if (configuredHintWeight > 0f)
+        {
+            // Two Bone IK drops the hint below sqrt(0.001) of full reach.
+            // Fade in the same stream before the solver reads this pose.
+            Vector3 bend = Vector3.ProjectOnPlane(preTwoBoneLeg2Position - preTwoBoneLeg1Position,
+                preTwoBoneLeg3Position - preTwoBoneLeg1Position);
+            float ratio = bend.magnitude / Mathf.Max(pose.preTwoBoneMaxReach, 0.0001f);
+            float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.032f, 0.32f, ratio));
+            frontHintWeight.Set(stream, configuredHintWeight * fade);
+        }
         if (command.renderContactWeight > 0f)
         {
             pose.renderContactWeight = command.renderContactWeight;
@@ -376,7 +388,7 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
             undo[0] = Pose.identity;
         }
 
-        return new HorseFootPoseReaderJob
+        var job = new HorseFootPoseReaderJob
         {
             leg1 = animator.BindStreamTransform(data.Leg1),
             leg2 = animator.BindStreamTransform(data.Leg2),
@@ -396,6 +408,16 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
             processCallCount = reader.ProcessCallCount,
             poseElapsedTime = reader.PoseElapsedTime
         };
+
+        var ground = reader.GetComponentInParent<HorseGroundFootIK>();
+        var ik = reader.IKConstraint;
+        if (ground && ground.IsFrontFoot(reader) && ik && ik.data.hint)
+        {
+            ITwoBoneIKConstraintData binding = ik.data;
+            job.frontHintWeight = FloatProperty.Bind(animator, ik, binding.hintWeightFloatProperty);
+            job.configuredHintWeight = ik.data.hintWeight;
+        }
+        return job;
     }
 
     public override void Destroy(HorseFootPoseReaderJob job)

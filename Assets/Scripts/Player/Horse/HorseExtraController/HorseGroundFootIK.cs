@@ -19,6 +19,10 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     }
 
     [SerializeField] private HorseFootPoseReader[] feet = new HorseFootPoseReader[4];
+
+    internal bool IsFrontFoot(HorseFootPoseReader reader) =>
+        feet != null && feet.Length >= 2 && (reader == feet[0] || reader == feet[1]);
+
     [SerializeField] private Vector3[] ikTargetOffsets = new Vector3[4];
     [SerializeField, Tooltip("Fastest: one ray per foot. Simple: three-point ground plane. Best: one ray plus a predicted capsule cast.")]
     private GroundSampleQuality samplingQuality = GroundSampleQuality.Simple;
