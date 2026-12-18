@@ -61,6 +61,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
     private struct FootRuntimeState
     {
+        public float backingLift;
         public bool hasPreviousProbe;
         public Vector3 previousProbePosition;
         public int previousProbeSampleVersion;
@@ -107,6 +108,11 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     private FootRuntimeState[] footStates;
     private HorseTurnFootController turnController;
     private HorseLocomotionFootController locomotion;
+    internal HorseLocomotionFootController ActiveLocomotion =>
+        locomotion && locomotion.isActiveAndEnabled ? locomotion : null;
+    internal HorseTurnFootController ActiveTurn =>
+        turnController && turnController.isActiveAndEnabled ? turnController : null;
+    internal Vector3 BackingMotion => locomotion && locomotion.isActiveAndEnabled ? locomotion.BackingMotion : Vector3.zero;
     private struct StrideTrace
     {
         public bool initialized, inStance, recording;
@@ -244,9 +250,110 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                   $"LR={feet[2].FootTransform.position:F4}, RR={feet[3].FootTransform.position:F4}", this);
     }
 
+    // KCC interpolates the root after the fixed animation graph. Keep this correction
+    // render-only: never feed an interpolated bend into the next animation sample.
+    private struct RenderLeg
+    {
+        public Transform upper, middle, tip;
+        public Quaternion upperLocal, middleLocal, tipLocal;
+        public int contactVersion;
+        public Vector3 renderedContact;
+
+        public void Restore()
+        {
+            if (upper && middle && tip)
+            {
+                upper.localRotation = upperLocal;
+                middle.localRotation = middleLocal;
+                tip.localRotation = tipLocal;
+            }
+            upper = null;
+        }
+
+        public void Solve(HorseFootPoseReader reader, Vector3 target, Quaternion rotation)
+        {
+            Transform a = reader.Leg1Transform, b = reader.Leg2Transform, c = reader.Leg3Transform;
+            Vector3 ab = b.position - a.position, bc = c.position - b.position;
+            Vector3 axis = target - a.position;
+            float distance = axis.magnitude;
+            if (distance < 1e-5f) return;
+            axis /= distance;
+            // Preserve the bend plane of the actual Two Bone result, including its hint.
+            Vector3 chain = c.position - a.position;
+            Vector3 bend = Quaternion.FromToRotation(chain, axis) * Vector3.ProjectOnPlane(ab, chain);
+            if (bend.sqrMagnitude < 1e-10f)
+            {
+                var ik = reader.IKConstraint;
+                if (!ik || !ik.data.hint) return;
+                bend = Vector3.ProjectOnPlane(ik.data.hint.position - a.position, axis);
+                if (bend.sqrMagnitude < 1e-10f) return;
+            }
+            upper = a; middle = b; tip = c;
+            upperLocal = a.localRotation; middleLocal = b.localRotation; tipLocal = c.localRotation;
+            float along = Mathf.Clamp((ab.sqrMagnitude - bc.sqrMagnitude + distance * distance)
+                / (2f * distance), -ab.magnitude, ab.magnitude);
+            Vector3 desired = axis * along + bend.normalized * Mathf.Sqrt(Mathf.Max(0f, ab.sqrMagnitude - along * along));
+            a.rotation = Quaternion.FromToRotation(ab, desired) * a.rotation;
+            b.rotation = Quaternion.FromToRotation(c.position - b.position, target - b.position) * b.rotation;
+            c.rotation = rotation;
+        }
+    }
+
+    private readonly RenderLeg[] renderLegs = new RenderLeg[4];
+
+    private void RestoreRenderLegs()
+    {
+        for (int i = 0; i < renderLegs.Length; i++)
+            renderLegs[i].Restore();
+    }
+
+    internal Vector3 BackingTakeoff(int index, HorseFootPoseReader reader, Vector3 fallback)
+    {
+        ref RenderLeg leg = ref renderLegs[index];
+        // Several physics ticks can run between renders. Never reuse an older step's contact.
+        if (!reader.DebugSnapshots[0].plantedBack) return fallback;
+        return leg.contactVersion == reader.SampledPoseVersion
+            ? leg.renderedContact : reader.DebugSnapshots[0].plantedPoint;
+    }
+
+    private void RenderBackingContacts()
+    {
+        RestoreRenderLegs();
+        if (!horse || !locomotion || !locomotion.isActiveAndEnabled || feet == null ||
+            !horse.IsStableGrounded || (horse.horizontalSpeed >= 0f && !(ActiveTurn && turnController.FinishingBacking))) return;
+        for (int i = 0; i < feet.Length && i < renderLegs.Length; i++)
+        {
+            var reader = feet[i];
+            if (!reader || !reader.isActiveAndEnabled || !reader.HasSampledPose ||
+                !reader.DebugSnapshots.IsCreated || !reader.FootTransform || !reader.IKTarget) continue;
+            var pose = reader.DebugSnapshots[0];
+            if (pose.renderContactWeight <= 0f || !reader.Leg1Transform || !reader.Leg2Transform || !reader.Leg3Transform) continue;
+            Transform tip = reader.Leg3Transform;
+            Vector3 before = reader.FootTransform.position;
+            Vector3 solvedTip = tip.position;
+            Vector3 lever = Quaternion.Inverse(tip.rotation) * (before - tip.position);
+            Vector3 desired = Vector3.Lerp(before, pose.plantedPoint, pose.renderContactWeight);
+            Quaternion rotation = Quaternion.Slerp(tip.rotation, pose.plantedRotation, pose.renderContactWeight);
+            if ((before - desired).sqrMagnitude > 1e-8f)
+                renderLegs[i].Solve(reader, desired - rotation * lever, rotation);
+            if (!pose.plantedBack) continue;
+            renderLegs[i].renderedContact = reader.FootTransform.position;
+            renderLegs[i].contactVersion = reader.SampledPoseVersion;
+            if (!debugOnFootIKTarget) continue;
+            Vector3 streamTarget = reader.AnimationJobIKTargetPosition;
+            Vector3 sceneTarget = reader.IKTarget.position;
+            Debug.Log($"[HorseBackingContact] frame={Time.frameCount}, pose={reader.SampledPoseVersion}, foot={reader.name}, " +
+                    $"anchor={pose.plantedPoint:F4}, streamTarget={streamTarget:F4}, sceneTarget={sceneTarget:F4}, " +
+                    $"solvedTip={solvedTip:F4}, solverError={Vector3.Distance(sceneTarget, solvedTip):F4}, " +
+                    $"before={before:F4}, rendered={reader.FootTransform.position:F4}, " +
+                    $"error={Vector3.Distance(reader.FootTransform.position, pose.plantedPoint):F4}, excess={pose.supportExcess:F4}", reader);
+        }
+    }
+
     // Compare the solved scene hoof to the pre-IK sample rebased onto the same rendered root.
     private void LateUpdate()
     {
+        RenderBackingContacts();
         if (!debugOnFootIKTarget || !horse || !locomotion || !locomotion.isActiveAndEnabled || feet == null) return;
         TraceHoofWorldPositions();
         for (int i = 0; i < feet.Length && i < planTraces.Length; i++)
@@ -312,6 +419,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
     private void OnDisable()
     {
+        RestoreRenderLegs();
         if (locomotion) locomotion.ResetContacts();
     }
 
@@ -324,6 +432,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     // The horse Animator uses AnimatePhysics; write each target before that fixed-step rig evaluation.
     private void FixedUpdate()
     {
+        RestoreRenderLegs();
         if (feet == null)
             return;
 
@@ -358,14 +467,15 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                 if (turnController && turnController.isActiveAndEnabled)
                     turnController.AdvanceTurn(this, feet, allowGroundIK, Time.fixedDeltaTime);
                 if (locomotion && locomotion.isActiveAndEnabled)
-                    locomotion.Advance(horse, allowGroundIK, Time.fixedDeltaTime);
+                    locomotion.Advance(this, horse, feet, allowGroundIK, Time.fixedDeltaTime);
                 advancedTurn = true;
             }
             UpdateFoot(i, foot, ref footStates[i], allowGroundIK, Time.fixedDeltaTime);
         }
     }
 
-    // The turning controller transforms each predicted pose back into the sampled frame.
+    internal float BackingRootLimit => turnController ? turnController.RootAngleLimit : 0f;
+
     internal Vector3 FrontReachVector(int index, Vector3 up, float yaw, out float reach)
     {
         // AdvanceTurn requires a sampled pose. Use a single stream evaluation for
@@ -522,7 +632,15 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
         float lowerOffset = Mathf.Max(0f, lowestFootOffset) * lowerBodyWeight;
         float liftOffset = Mathf.Max(0f, -highestFootOffset) * liftBodyWeight;
-        float unclampedTarget = -lowerOffset + liftOffset;
+        // Share residual support extension with the existing filtered pelvis, never sum the legs.
+        float supportDrop = 0f;
+        if (horse && horse.horizontalSpeed < 0f && locomotion && locomotion.isActiveAndEnabled)
+        {
+            for (int i = 0; i < feet.Length && i < 4; i++)
+                if (feet[i] && feet[i].HasSampledPose && locomotion.ReadPlan(i).planted)
+                    supportDrop = Mathf.Max(supportDrop, feet[i].DebugSnapshots[0].supportExcess);
+        }
+        float unclampedTarget = -lowerOffset + liftOffset - Mathf.Min(0.05f, supportDrop);
         targetOffset = Mathf.Clamp(unclampedTarget, -maxOffset, maxOffset);
         diagnostics.maximumOffset = lowestFootOffset;
         diagnostics.minimumOffset = highestFootOffset;
@@ -630,7 +748,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         float lockWeight = turnController && turnController.isActiveAndEnabled
             ? turnController.GetStep(index, animatedHoof, lockUp, out turn, out step)
             : 0f;
-        float lift = turn.lift;
+        bool backing = false;
         bool handoff = turnController && turnController.isActiveAndEnabled && allowGroundIK &&
             horse && horse.IsStableGrounded && foot.HasSampledPose && index < 4;
         float anchorWeight = handoff ? (turnController.TargetStationary ? 1f : 0f) : lockWeight;
@@ -642,12 +760,30 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         if (locomotion && locomotion.isActiveAndEnabled && foot.HasSampledPose && (handoff || lockWeight < 1f))
         {
             var plan = locomotion.ReadPlan(index);
-            if (plan.valid)
+            if (plan.backing)
+            {
+                backing = true;
+                command.plantedBack = plan.planted;
+                float edge = Mathf.Min(plan.progress, 1f - plan.progress);
+                command.renderContactWeight = plan.planted ? 1f :
+                    1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(edge / 0.25f));
+                lockWeight = anchorWeight = 1f;
+                turn.point = plan.point;
+                turn.heading = plan.heading;
+                turn.localForward = plan.localForward;
+                turn.swinging = !plan.planted;
+                state.backingLift = plan.lift;
+                float swing = plan.planted ? 0f : Mathf.Sin(Mathf.PI * plan.progress);
+                float angle = index < 2 ? 6f : 9f + 3f * swing;
+                command.backingPitch = angle * HorseLocomotionFootController.BackingWeight(horse.horizontalSpeed);
+                step = Vector3.ProjectOnPlane(plan.point - animatedHoof, lockUp);
+            }
+            else if (plan.valid)
             {
                 float travel = (handoff ? 1f : 1f - lockWeight) *
                     HorseLocomotionFootController.TravelBlend(Mathf.Abs(horse.horizontalSpeed));
                 command.turnOffset = Vector3.ProjectOnPlane(plan.turnOffset, lockUp) * travel;
-                if (handoff && plan.reverseWeight == 0f && command.turnOffset.sqrMagnitude > 1e-8f)
+                if (handoff && command.turnOffset.sqrMagnitude > 1e-8f)
                 {
                     var pose = foot.DebugSnapshots[0];
                     Quaternion previousTilt = state.hasGroundRotationOffset
@@ -659,25 +795,22 @@ public sealed class HorseGroundFootIK : MonoBehaviour
                         pose.preTwoBoneMaxReach, turnController.RootAngleLimit);
                 }
                 travelStep = command.turnOffset;
-                if (plan.reverseWeight > 0f && foot.AnimationRoot)
-                {
-                    command.reverseWeight = plan.reverseWeight * travel;
-                    command.reverseLocal = plan.reverseLocal;
-                    Vector3 target = foot.AnimationRoot.TransformPoint(plan.reverseLocal);
-                    travelStep += Vector3.ProjectOnPlane(target - animatedHoof, lockUp) * command.reverseWeight;
-                }
             }
         }
+        if (!backing && turnController && turnController.TargetStationary)
+            state.backingLift = 0f;
+        else if (!backing)
+            state.backingLift = allowGroundIK ? Mathf.MoveTowards(state.backingLift, 0f, deltaTime) : 0f;
+        float lift = Mathf.Max(turn.lift, state.backingLift);
         Vector3 travelHoof = animatedHoof + travelStep;
         if (handoff)
         {
             // Locate the probe without advancing the transition before the terrain hit is known.
             Vector3 priorShift = Vector3.ProjectOnPlane(targetOffset + state.groundCorrection + up * lift, lockUp);
             Vector3 residual = turnController.Handoff(index, travelHoof + priorShift,
-                turn.point, lockUp, deltaTime, preview: true);
+                turn.point, lockUp, deltaTime, anchorWeight > 0f, preview: true);
             if (anchorWeight > 0f)
             {
-                command.reverseWeight = 0f;
                 command.turnOffset = Vector3.zero;
                 travelStep = Vector3.ProjectOnPlane(turn.point - animatedHoof, lockUp);
             }
@@ -802,14 +935,16 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         {
             // The job cancels this shift at the anchor and applies it once during travel.
             Vector3 residual = turnController.Handoff(index, travelHoof + lockedTranslation,
-                turn.point, lockUp, deltaTime);
+                turn.point, lockUp, deltaTime, anchorWeight > 0f);
             command.turnOffset += residual;
             step = travelStep + residual;
         }
         command.translation = translation;
         if (applyGroundCorrection && hasGroundSample)
         {
-            command.groundPoint = sample.point;
+            // A backing swing needs its clearance above the terrain even when Idle starts below it.
+            bool completingStep = turnController && turnController.BridgingBacking;
+            command.groundPoint = backing || completingStep ? sample.point + up * lift : sample.point;
             command.groundNormal = sample.normal;
             // Keep the combined terrain correction within the existing distance budget.
             Vector3 planar = Vector3.ProjectOnPlane(state.groundCorrection, lockUp) * (1f - anchorWeight);
@@ -820,14 +955,25 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         command.anchor = turn.point;
         command.lockWeight = lockWeight;
         command.anchorWeight = anchorWeight;
-        command.rootAngleLimit = turnController && (lockWeight > 0f || command.reverseWeight > 0f || command.turnOffset.sqrMagnitude > 0f) && allowGroundIK &&
+        command.rootAngleLimit = turnController && (lockWeight > 0f || command.turnOffset.sqrMagnitude > 0f) && allowGroundIK &&
             rootGrounded && weight > 0f ? turnController.RootAngleLimit : 0f;
         command.turnProgress = turn.duration > 0f ? Mathf.Clamp01(turn.elapsed / turn.duration) : 0f;
+        if (!backing && ActiveTurn && turnController.FinishingBacking)
+        {
+            command.plantedBack = !turn.swinging;
+            float edge = Mathf.Min(command.turnProgress, 1f - command.turnProgress);
+            command.renderContactWeight = turn.swinging ? 1f - Mathf.SmoothStep(0f, 1f, edge / 0.25f) : 1f;
+        }
         command.turnLift = lift;
         command.heading = turn.heading;
         command.localForward = turn.localForward;
         float effectiveWeight = applyGroundCorrection ? weight : 0f;
         TwoBoneIKConstraint ikConstraint = foot.IKConstraint;
+        if (effectiveWeight <= 0f || !hasGroundSample)
+        {
+            command.plantedBack = false;
+            command.renderContactWeight = 0f;
+        }
         command.tracePose = debugOnPoseReader;
         command.traceTarget = debugOnFootIKTarget;
         if (ikConstraint && Mathf.Abs(ikConstraint.weight - effectiveWeight) > 0.0001f)

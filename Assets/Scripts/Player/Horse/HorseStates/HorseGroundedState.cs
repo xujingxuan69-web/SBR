@@ -96,11 +96,8 @@ public class HorseGroundedState : HorseState
                 HorseLocomotionFootController.TravelBlend(speed));
         }
 
-        // Preserve the existing reverse mapping.
-        float signedTravel = speed < 0f
-            ? -Mathf.Clamp01(-speed / Mathf.Max(0.001f, player.GetAttributeValue(player.attributeSystem.SpeedForwardMaxLimit)))
-            : Mathf.Clamp01(speed / FullRunSpeed);
-        player.anim.SetFloat(GroundSpeed, signedTravel);
+        // Backing uses Idle for the body. The foot planner supplies the diagonal gait.
+        player.anim.SetFloat(GroundSpeed, Mathf.Clamp01(speed / FullRunSpeed));
         player.anim.SetFloat(GroundPlayback, 1f);
     }
 }

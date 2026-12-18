@@ -30,6 +30,9 @@ public class HorseBodyController : MonoBehaviour
     private float pitchAngle;
     internal float BodyPitch => pitchAngle;
     private float bodyHeightOffset;
+    private Vector3 backingMotion;
+    private float backingPosture, postureReturnRate;
+    private HorseHeadController headController;
     private float pelvisPitchAngle;
     private float nextBodyPitchDebugTime;
     private float previousDebugPitchAngle;
@@ -48,6 +51,7 @@ public class HorseBodyController : MonoBehaviour
         if (player)
         {
             motor = player.kcc;
+            headController = player.GetComponentInChildren<HorseHeadController>(true);
             if (!groundFootIK)
                 groundFootIK = player.GetComponentInChildren<HorseGroundFootIK>(true);
         }
@@ -134,7 +138,23 @@ public class HorseBodyController : MonoBehaviour
 
         float heightBlend = Mathf.Clamp01(Time.fixedDeltaTime * groundHeightSharpness);
         bodyHeightOffset = Mathf.Lerp(bodyHeightOffset, targetHeightOffset, heightBlend);
-        Vector3 worldBodyOffset = characterUp * bodyHeightOffset;
+        // Keep gait motion out of the terrain height filter and its feedback.
+        Vector3 motion = heightAdjustmentAllowed && groundFootIK && groundFootIK.isActiveAndEnabled
+            ? groundFootIK.BackingMotion : Vector3.zero;
+        backingMotion = Vector3.Lerp(backingMotion, motion, Mathf.Clamp01(Time.fixedDeltaTime * 25f));
+        // Flex Core and Body in opposite directions while keeping terrain pitch independent.
+        float reverseWeight = heightAdjustmentAllowed && player.IsStableGrounded
+            ? HorseLocomotionFootController.BackingWeight(player.horizontalSpeed) : 0f;
+        bool returning = reverseWeight < backingPosture && heightAdjustmentAllowed && player.IsStableGrounded;
+        backingPosture = Mathf.MoveTowards(backingPosture, reverseWeight,
+            (returning ? postureReturnRate : 5f) * Time.fixedDeltaTime);
+        if (!returning) postureReturnRate = backingPosture / 0.6f;
+        float appliedPitch = Mathf.Clamp(pelvisPitchAngle + 3f * backingPosture + 0.8f * backingMotion.z,
+            -maxPelvisRotationAngle, maxPelvisRotationAngle);
+        Vector3 worldBodyOffset = characterUp * (bodyHeightOffset + 0.03f * backingMotion.y - 0.045f * backingPosture)
+            + currentRight * (0.015f * backingMotion.x);
+        Quaternion bodyRotation = Quaternion.AngleAxis(-backingMotion.x, flatForward)
+            * Quaternion.AngleAxis(appliedPitch, currentRight);
         bodyHeightSourceFrame = Time.frameCount;
         bodyHeightRequestedTarget = targetHeightOffset;
         bodyHeightFilteredOffset = bodyHeightOffset;
@@ -145,7 +165,8 @@ public class HorseBodyController : MonoBehaviour
         if (pelvisConstraint)
         {
             pelvisConstraint.SetCompensation(worldBodyOffset,
-                Quaternion.AngleAxis(pelvisPitchAngle, currentRight));
+                bodyRotation, currentRight, backingPosture, characterUp,
+                headController ? headController.BackingLookYaw : 0f);
         }
         else if (pelvisRoot)
         {

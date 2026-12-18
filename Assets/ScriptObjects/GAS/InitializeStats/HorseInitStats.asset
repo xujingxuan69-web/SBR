@@ -33,7 +33,7 @@ MonoBehaviour:
     Value: 5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 5527a35a33fe1594f994385f7d0884df, type: 2}
-    Value: 5
+    Value: 2.5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
     Value: 5
@@ -62,7 +62,7 @@ MonoBehaviour:
     Value: 5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 5527a35a33fe1594f994385f7d0884df, type: 2}
-    Value: 5
+    Value: 2.5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
     Value: 5

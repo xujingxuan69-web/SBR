@@ -33,6 +33,7 @@ public class Horse : Entity
     #endregion
     #region RuntimeData
     private float turnInput = 0f;
+    private HorseLocomotionFootController footPlanner;
     private bool jumpVelocityPending;
     private Vector3 steepSlopeUphillDirection;
     private float lastSteepSlopeContactTime = float.NegativeInfinity;
@@ -66,6 +67,7 @@ public class Horse : Entity
     protected override void Awake()
     {
         base.Awake();
+        footPlanner = GetComponent<HorseLocomotionFootController>();
         stateMachine = new EntityStateMachine<Horse>();
 
         groundedState = new HorseGroundedState(this, stateMachine, "Grounded");
@@ -188,8 +190,11 @@ public class Horse : Entity
 
         if (!justJumped && grounding.IsStableOnGround && !blockedBySteepSlope)
         {
+            float groundSpeed = horizontalSpeed;
+            if (groundSpeed < 0f && footPlanner && footPlanner.isActiveAndEnabled)
+                groundSpeed = Mathf.Max(groundSpeed, -footPlanner.BackingSpeedLimit);
             Vector3 targetVelocity = kcc.GetDirectionTangentToSurface(
-                transform.forward, grounding.GroundNormal) * horizontalSpeed;
+                transform.forward, grounding.GroundNormal) * groundSpeed;
 
             if (currentVelocity.sqrMagnitude > 0.0001f)
             {

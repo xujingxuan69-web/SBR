@@ -37,7 +37,8 @@ public sealed class HorseTurnFootController : MonoBehaviour
         public Vector3 localForward, heading, landingHeading;
         public float drift, lift, peakLift, liftBias;
         public float elapsed, duration, yawRate;
-        public bool swinging;
+        public bool swinging, backingSwing;
+        public float peakShift;
     }
 
     [System.Flags]
@@ -62,6 +63,77 @@ public sealed class HorseTurnFootController : MonoBehaviour
     internal float DriftLimit => Mathf.Max(0.01f, turnStepMaxDrift);
     private float previousSpeed;
     internal bool TargetStationary { get; private set; }
+    private bool finishingBacking;
+    private int settledDiagonals;
+    internal bool FinishingBacking => finishingBacking;
+    internal bool FinishingTurn { get; private set; }
+    internal bool BridgingBacking => finishingBacking || FinishingTurn || ReadyForBacking;
+    internal bool ReadyForBacking { get; private set; }
+    internal TurnFoot ReadTurnFoot(int i) => turnFeet[i];
+
+    internal int FirstBackingDiagonal()
+    {
+        // Let the pair whose most recent touchdown was earlier move first.
+        float left = Mathf.Max(traces[0].supportStart, traces[3].supportStart);
+        float right = Mathf.Max(traces[1].supportStart, traces[2].supportStart);
+        return left <= right ? 0 : 1;
+    }
+
+    private void AdoptBacking(HorseLocomotionFootController travel, float dt)
+    {
+        turnWeight = 1f;
+        turnDirection = 0;
+        hindSupportSlide = Vector3.zero;
+        System.Array.Clear(exits, 0, exits.Length);
+        for (int i = 0; i < 4; i++)
+        {
+            var plan = travel.ReadPlan(i);
+            traces[i] = new StepTrace { supportStart = Time.fixedTime };
+            float duration = Mathf.Max(dt, plan.remainingSwing / Mathf.Max(0.0001f, 1f - plan.progress));
+            turnFeet[i] = new TurnFoot
+            {
+                point = plan.planted ? groundIK.BackingTakeoff(i, feet[i], plan.point) : plan.point,
+                heading = plan.heading, localForward = plan.localForward,
+                landing = plan.progress >= 0.65f ? travel.BackingLanding(i) : feet[i].SampledFootPosition,
+                landingHeading = plan.heading,
+                swinging = !plan.planted, duration = duration, elapsed = plan.progress * duration,
+                backingSwing = !plan.planted, peakShift = plan.peakShift,
+                peakLift = plan.swingHeight, lift = plan.lift, yawRate = horse.TurnYawRate
+            };
+        }
+        settledDiagonals = 0;
+        settlingTurn = false;
+        finishingBacking = true;
+    }
+
+    private bool TrySettleBacking()
+    {
+        // Each diagonal gets at most one recovery step, even if Idle keeps moving.
+        int pair = -1;
+        float largest = 0.06f;
+        for (int i = 0; i < 4; i++)
+        {
+            int diagonal = i < 2 ? i : 3 - i;
+            if ((settledDiagonals & (1 << diagonal)) != 0 || turnFeet[i].drift <= largest) continue;
+            largest = turnFeet[i].drift;
+            pair = diagonal;
+        }
+        if (pair < 0) return false;
+        settledDiagonals |= 1 << pair;
+        for (int j = 0; j < 2; j++)
+        {
+            int i = j == 0 ? pair : 3 - pair;
+            ref TurnFoot foot = ref turnFeet[i];
+            if (foot.drift <= 0.06f) continue;
+            foot.landing = feet[i].SampledFootPosition;
+            foot.landingHeading = horse.transform.forward;
+            foot.elapsed = 0f;
+            foot.duration = Mathf.Clamp(0.25f + foot.drift * 0.3f, 0.28f, 0.4f);
+            foot.peakLift = Mathf.Clamp(foot.drift * 0.25f, 0.05f, 0.09f);
+            foot.swinging = true;
+        }
+        return true;
+    }
 
     // The two endpoints are the moving animation and the stationary world anchor.
     // Keep a separate residual for each hoof, including interrupted transitions.
@@ -113,15 +185,15 @@ public sealed class HorseTurnFootController : MonoBehaviour
     private readonly PlanarHandoff[] handoffs = new PlanarHandoff[4];
 
     internal Vector3 Handoff(int index, Vector3 travel, Vector3 anchor, Vector3 up, float dt,
-        bool preview = false)
+        bool useAnchor, bool preview = false)
     {
         if (preview)
         {
-            if (!handoffs[index].NeedsPreview(TargetStationary)) return Vector3.zero;
+            if (!handoffs[index].NeedsPreview(useAnchor)) return Vector3.zero;
             var copy = handoffs[index];
-            return copy.Evaluate(travel, anchor, TargetStationary, up, dt, turnStepExitTime * 2f);
+            return copy.Evaluate(travel, anchor, useAnchor, up, dt, turnStepExitTime * 2f);
         }
-        return handoffs[index].Evaluate(travel, anchor, TargetStationary, up, dt,
+        return handoffs[index].Evaluate(travel, anchor, useAnchor, up, dt,
             turnStepExitTime * 2f);
     }
     private struct LiftExit
@@ -175,6 +247,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
     {
         turnWeight = 0f;
         previousSpeed = 0f;
+        finishingBacking = FinishingTurn = ReadyForBacking = false;
         System.Array.Clear(exits, 0, exits.Length);
         System.Array.Clear(handoffs, 0, handoffs.Length);
         TargetStationary = false;
@@ -219,8 +292,9 @@ public sealed class HorseTurnFootController : MonoBehaviour
         step = Vector3.zero;
         if (lockWeight > 0f)
         {
-            step = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(turn.point - animatedHoof, lockUp),
-                Mathf.Max(0.01f, turnStepMaxDrift));
+            step = Vector3.ProjectOnPlane(turn.point - animatedHoof, lockUp);
+            if (!finishingBacking && !FinishingTurn)
+                step = Vector3.ClampMagnitude(step, Mathf.Max(0.01f, turnStepMaxDrift));
             turn.point = animatedHoof + step;
             step *= lockWeight;
         }
@@ -230,13 +304,15 @@ public sealed class HorseTurnFootController : MonoBehaviour
     // Called once per sampled pose by Ground IK, before terrain sampling and target writes.
     internal void AdvanceTurn(HorseGroundFootIK source, HorseFootPoseReader[] readers, bool allowGroundIK, float dt)
     {
-        TargetStationary = false;
+        bool wasTurning = TargetStationary;
+        TargetStationary = FinishingTurn = ReadyForBacking = false;
         groundIK = source;
         feet = readers;
         if (!allowGroundIK || !horse || !horse.IsStableGrounded || feet.Length < 4)
         {
             turnWeight = 0f;
             previousSpeed = 0f;
+            finishingBacking = false;
             System.Array.Clear(exits, 0, exits.Length);
             System.Array.Clear(handoffs, 0, handoffs.Length);
             settlingTurn = false;
@@ -251,6 +327,27 @@ public sealed class HorseTurnFootController : MonoBehaviour
         float speedDrop = previousSpeed - speed;
         previousSpeed = speed;
         bool steering = Mathf.Abs(horse.TurnYawRate) > 0.01f;
+        var travel = source.ActiveLocomotion;
+        bool fromBacking = travel && travel.IsBacking && !horse.IsMoving;
+        if (fromBacking)
+        {
+            for (int i = 0; i < 4; i++)
+                if (!feet[i] || !feet[i].HasSampledPose) return;
+            AdoptBacking(travel, dt);
+            stoppedThisPose = false;
+        }
+        bool toBacking = travel && wasTurning && turnWeight > 0f && horse.horizontalSpeed < -0.1f;
+        if (toBacking && !turnFeet[0].swinging && !turnFeet[1].swinging &&
+            !turnFeet[2].swinging && !turnFeet[3].swinging)
+        {
+            ReadyForBacking = true;
+            finishingBacking = settlingTurn = false;
+            turnWeight = 0f;
+            System.Array.Clear(exits, 0, exits.Length);
+            return;
+        }
+        FinishingTurn = toBacking;
+        if (horse.IsMoving) finishingBacking = false;
         float stationaryShare = steering ? 1f - HorseLocomotionFootController.TravelBlend(speed) : 0f;
         // KCC may still report the travelling yaw on the first stationary sample.
         // Start only the opening hoof while braking. Use the upcoming stationary
@@ -260,7 +357,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
             (horse.IsMoving || stoppedThisPose) && speedDrop > 0f &&
             (speed - 0.1f) * dt <= speedDrop * turnStepExitTime;
         bool turning = entering || (steering && !horse.IsMoving && !stoppedThisPose);
-        AdvanceLiftExit(dt, horse.IsMoving && !entering);
+        AdvanceLiftExit(dt, horse.IsMoving && !entering && !toBacking);
         if (turnWeight == 0f)
         {
             if (stationaryShare <= 0f || (horse.IsMoving && !entering)) return;
@@ -288,6 +385,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
         // During the overlap the other three hooves stay in support.
         bool release = horse.IsMoving || (stoppedThisPose && steering) || (!steering && !settlingTurn);
         float targetWeight = steering && (!horse.IsMoving || entering) ? stationaryShare : release ? 0f : 1f;
+        if (toBacking || finishingBacking) targetWeight = 1f;
         if (targetWeight <= 0f && turnWeight <= 0f) return;
         if (turnWeight != targetWeight)
         {
@@ -343,28 +441,32 @@ public sealed class HorseTurnFootController : MonoBehaviour
             Vector3 ideal = feet[i].SampledFootPosition;
             if (foot.swinging)
             {
-                float previous = i < 2 ? frontTravel.Evaluate(foot.elapsed / foot.duration)
+                float previous = foot.backingSwing ? HorseLocomotionFootController.BackingTravel(foot.elapsed / foot.duration)
+                    : i < 2 ? frontTravel.Evaluate(foot.elapsed / foot.duration)
                     : Mathf.SmoothStep(0f, 1f, foot.elapsed / foot.duration);
                 foot.elapsed = Mathf.Min(foot.duration, foot.elapsed + dt);
                 float t = Mathf.Clamp01(foot.elapsed / foot.duration);
-                float progress = i < 2 ? frontTravel.Evaluate(t) : Mathf.SmoothStep(0f, 1f, t);
+                float progress = foot.backingSwing ? HorseLocomotionFootController.BackingTravel(t)
+                    : i < 2 ? frontTravel.Evaluate(t) : Mathf.SmoothStep(0f, 1f, t);
                 float remainingBlend = t >= 1f ? 1f : (progress - previous) / Mathf.Max(0.00001f, 1f - previous);
                 // Retarget from the current point if the predicted turn ends or reverses.
-                if (t < 0.8f && (!turning || horse.TurnYawRate * foot.yawRate < 0f))
+                if (!foot.backingSwing && t < 0.8f && (!turning || horse.TurnYawRate * foot.yawRate < 0f))
                 {
                     foot.landing = ideal;
                     foot.landingHeading = horse.transform.forward;
                 }
                 float yaw = Vector3.SignedAngle(foot.heading, foot.landingHeading, up);
                 foot.heading = Quaternion.AngleAxis(yaw * remainingBlend, up) * foot.heading;
-                foot.point = i < 2
+                foot.point = i < 2 && !finishingBacking
                     ? FrontStepArc(foot.point, foot.landing, center, up, remainingBlend)
                     : Vector3.Lerp(foot.point, foot.landing, remainingBlend);
-                float height = LiftCurve(i, t);
+                float height = foot.backingSwing ? HorseLocomotionFootController.BackingArc(t, foot.peakShift) : LiftCurve(i, t);
                 foot.lift = foot.peakLift * (height + foot.liftBias * height * (1f - height));
                 foot.swinging = t < 1f;
                 if (!foot.swinging)
                 {
+                    foot.backingSwing = false;
+                    foot.lift = 0f;
                     ref StepTrace trace = ref traces[i];
                     trace.supportStart = Time.fixedTime;
                     trace.pending = source.DebugOnFootIKTarget && trace.id != 0;
@@ -379,7 +481,7 @@ public sealed class HorseTurnFootController : MonoBehaviour
 
             foot.drift = Vector3.ProjectOnPlane(foot.point - ideal, up).magnitude;
             anySwing |= foot.swinging;
-            if (i < 2 || foot.swinging || release) continue;
+            if (finishingBacking || i < 2 || foot.swinging || release) continue;
 
             StepReason reason = turning ? StepReason.None : StepReason.Recovery;
             float priority = 0f;
@@ -433,6 +535,20 @@ public sealed class HorseTurnFootController : MonoBehaviour
                 hindCandidate = i;
                 hindReason = reason;
             }
+        }
+        if (finishingBacking || toBacking)
+        {
+            if (finishingBacking && !anySwing)
+            {
+                if (!turning)
+                {
+                    settlingTurn = false;
+                    if (TrySettleBacking()) return;
+                }
+                if (traces[insideFront].supportStart == Time.fixedTime) leadPending = false;
+                finishingBacking = false;
+            }
+            return;
         }
         if (release)
         {

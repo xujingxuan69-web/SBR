@@ -11,6 +11,12 @@ public class HorseHeadController : MonoBehaviour
     private const float RecoveryRate = 5f;
     private bool recovering;
     private float avoidanceSide;
+    private float lookSide;
+    private float lookDuration = 0.36f;
+    private bool wasBacking;
+    private float lookElapsed = 0.36f, startYaw, startTargetX;
+    private readonly System.Random lookRandom = new System.Random();
+    internal float BackingLookYaw { get; private set; }
     private HorseGroundFootIK diagnostics;
     private HorseBodyController body;
     private Transform head;
@@ -40,19 +46,50 @@ public class HorseHeadController : MonoBehaviour
     private void OnDisable()
     {
         if (player) player.onTurn -= OnTurn;
+        lookSide = BackingLookYaw = 0f;
+        wasBacking = false;
+        lookElapsed = lookDuration;
     }
 
     private void OnTurn(float turnDirection)
     {
         if (!headTrackingTarget || !player) return;
 
-        float target = Mathf.Clamp(turnDirection * turnMoveDistance, -maxMoveDistance, maxMoveDistance);
+        // Begin looking as reverse input builds, before the foot planner leaves its dead zone.
+        bool backing = player.horizontalSpeed < -0.01f && player.IsStableGrounded;
+        float target = backing ? 0f : Mathf.Clamp(turnDirection * turnMoveDistance, -maxMoveDistance, maxMoveDistance);
         float current = headTrackingTarget.transform.localPosition.x;
         float rate = Mathf.Max(0f, turnSmoothSpeed);
         Vector3 center = player.GetObstacleDetectCenter();
         Collider nearest = player.IsObstacleInFront(out int count)
             ? GetNearestObstacle(player.GetObstacleHitBuffer(), count, center)
             : null;
+        // Crossfade both controls from their current values, even after a quick reversal.
+        if (backing != wasBacking)
+        {
+            wasBacking = backing;
+            lookDuration = backing ? 0.36f : 0.75f;
+            startYaw = BackingLookYaw;
+            startTargetX = current;
+            lookElapsed = 0f;
+        }
+        if (nearest || recovering) lookElapsed = lookDuration;
+        bool blending = lookElapsed < lookDuration;
+        lookElapsed = Mathf.Min(lookDuration, lookElapsed + Time.fixedDeltaTime);
+        float blend = Mathf.SmoothStep(0f, 1f, lookElapsed / lookDuration);
+
+        // During reverse the hindquarters travel opposite the signed yaw.
+        if (!backing && !blending) lookSide = 0f;
+        else if (backing && Mathf.Abs(turnDirection) > 0.1f)
+            lookSide = player.horizontalSpeed < -0.1f ? -Mathf.Sign(turnDirection) : Mathf.Sign(turnDirection);
+        else if (backing && lookSide == 0f) lookSide = lookRandom.Next(2) == 0 ? -1f : 1f;
+
+        float look = 0f;
+        if (backing && !nearest && !recovering)
+            look = lookSide * (40f + 2f * Mathf.Sin(Time.fixedTime * 2f));
+        float desiredYaw = blending ? Mathf.Lerp(startYaw, look, blend) : look;
+        float yawRate = nearest ? 360f : blending ? 180f : 120f;
+        BackingLookYaw = Mathf.MoveTowards(BackingLookYaw, desiredYaw, yawRate * Time.fixedDeltaTime);
         if (nearest)
         {
             recovering = false;
@@ -76,6 +113,11 @@ public class HorseHeadController : MonoBehaviour
         }
 
         float next = Mathf.Lerp(current, target, 1f - Mathf.Exp(-rate * Time.deltaTime));
+        if (blending)
+        {
+            float maxDelta = 2f * turnMoveDistance * Time.fixedDeltaTime / lookDuration;
+            next = Mathf.MoveTowards(current, Mathf.Lerp(startTargetX, target, blend), maxDelta);
+        }
         if (Mathf.Abs(next - target) < 0.01f)
         {
             next = target;
