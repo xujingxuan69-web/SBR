@@ -28,8 +28,24 @@ public struct HorseFootPoseReaderData : IAnimationJobData
     }
 }
 
+public struct HorseBendTrace
+{
+    public Vector3 bend;
+    public float signedDistance;
+    public Quaternion root, upper, middle, tip;
+
+    public void Measure(Vector3 a, Vector3 b, Vector3 c, Vector3 hint)
+    {
+        bend = Vector3.ProjectOnPlane(b - a, c - a);
+        signedDistance = Vector3.Dot(bend, Vector3.ProjectOnPlane(hint - a, c - a).normalized);
+    }
+}
+
 public struct HorseFootPoseDebugSnapshot
 {
+    public HorseBendTrace animated, compensated, beforeIK;
+    public bool hasHintTrace;
+    public float hintWeight, hintTargetRatio;
     public Vector3 beforePosition;
     public Quaternion beforeRotation;
     public Vector3 afterPosition;
@@ -61,7 +77,7 @@ public struct HorseFootTarget
     public Vector3 translation;
     public Vector3 groundPoint, groundNormal;
     public float maxPenetrationLift;
-    public bool tracePose, traceTarget;
+    public bool tracePose, traceTarget, traceHint;
 
     // Distance along the proposed step to the far side of the leg's reach sphere.
     internal static float StepCapacity(Vector3 leg, Vector3 direction, float reach)
@@ -120,7 +136,7 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
     public TransformStreamHandle ikTarget;
     public TransformStreamHandle animatorRoot;
     public FloatProperty frontHintWeight;
-    public float configuredHintWeight;
+    public TransformStreamHandle diagnosticHint;
     [ReadOnly] public NativeArray<Pose> undoPelvis;
     public int undoIndex;
     public bool ownsIdentityPose;
@@ -153,6 +169,19 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         rotations[0] = undo.rotation * leg3.GetRotation(stream);
         Vector3 lever = footWorldPosition - leg3WorldPosition;
         HorseFootTarget command = groundTargets[0];
+        bool traceHint = command.traceHint && diagnosticHint.IsValid(stream);
+        HorseBendTrace animated = default, compensated = default;
+        Vector3 hintPosition = default;
+        if (traceHint)
+        {
+            hintPosition = diagnosticHint.GetPosition(stream);
+            compensated = ReadLegRotations(stream);
+            compensated.Measure(leg1WorldPosition, leg2WorldPosition, leg3.GetPosition(stream), hintPosition);
+            // Core moves the common ancestor, leaving local leg rotations unchanged.
+            animated = compensated;
+            animated.Measure(undo.position + undo.rotation * leg1WorldPosition,
+                undo.position + undo.rotation * leg2WorldPosition, leg3WorldPosition, hintPosition);
+        }
         Vector3 swingOffset = command.turnOffset;
         // Use the same correction for the hoof lever and the target rotation in this evaluation.
         Quaternion tilt = command.ApplyHeading(rotations[0], rotations[2]);
@@ -288,18 +317,25 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
         Vector3 preTwoBoneLeg1Position = leg1.GetPosition(stream);
         Vector3 preTwoBoneLeg2Position = leg2.GetPosition(stream);
         Vector3 preTwoBoneLeg3Position = leg3.GetPosition(stream);
+        if (traceHint)
+        {
+            pose.hasHintTrace = true;
+            pose.animated = animated;
+            pose.compensated = compensated;
+            pose.beforeIK = ReadLegRotations(stream);
+            pose.beforeIK.Measure(preTwoBoneLeg1Position, preTwoBoneLeg2Position, preTwoBoneLeg3Position, hintPosition);
+        }
         float upperLength = Vector3.Distance(preTwoBoneLeg1Position, preTwoBoneLeg2Position);
         float lowerLength = Vector3.Distance(preTwoBoneLeg2Position, preTwoBoneLeg3Position);
         pose.preTwoBoneMaxReach = upperLength + lowerLength;
-        if (configuredHintWeight > 0f)
+        if (traceHint)
         {
-            // Two Bone IK drops the hint below sqrt(0.001) of full reach.
-            // Fade in the same stream before the solver reads this pose.
-            Vector3 bend = Vector3.ProjectOnPlane(preTwoBoneLeg2Position - preTwoBoneLeg1Position,
-                preTwoBoneLeg3Position - preTwoBoneLeg1Position);
-            float ratio = bend.magnitude / Mathf.Max(pose.preTwoBoneMaxReach, 0.0001f);
-            float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.032f, 0.32f, ratio));
-            frontHintWeight.Set(stream, configuredHintWeight * fade);
+            float distance = Vector3.Distance(preTwoBoneLeg1Position, ikTarget.GetPosition(stream));
+            float along = (upperLength * upperLength - lowerLength * lowerLength + distance * distance)
+                          / (2f * Mathf.Max(distance, 0.0001f));
+            float targetBend = Mathf.Sqrt(Mathf.Max(0f, upperLength * upperLength - along * along));
+            pose.hintWeight = frontHintWeight.Get(stream);
+            pose.hintTargetRatio = targetBend / pose.preTwoBoneMaxReach;
         }
         if (command.renderContactWeight > 0f)
         {
@@ -348,6 +384,13 @@ public struct HorseFootPoseReaderJob : IWeightedAnimationJob
             divisor.y != 0f ? value.y / divisor.y : value.y,
             divisor.z != 0f ? value.z / divisor.z : value.z);
     }
+
+    private HorseBendTrace ReadLegRotations(AnimationStream stream) => new HorseBendTrace
+    {
+        root = legRoot.IsValid(stream) ? legRoot.GetLocalRotation(stream) : Quaternion.identity,
+        upper = leg1.GetLocalRotation(stream), middle = leg2.GetLocalRotation(stream),
+        tip = leg3.GetLocalRotation(stream)
+    };
 
     private static HorseFootPoseDebugSnapshot ReadAnimatedPose(AnimationStream stream, TransformStreamHandle bone)
     {
@@ -415,7 +458,7 @@ public class HorseFootPoseReaderJobBinder : AnimationJobBinder<HorseFootPoseRead
         {
             ITwoBoneIKConstraintData binding = ik.data;
             job.frontHintWeight = FloatProperty.Bind(animator, ik, binding.hintWeightFloatProperty);
-            job.configuredHintWeight = ik.data.hintWeight;
+            job.diagnosticHint = animator.BindStreamTransform(ik.data.hint);
         }
         return job;
     }

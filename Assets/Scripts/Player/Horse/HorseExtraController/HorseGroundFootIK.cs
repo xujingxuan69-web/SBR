@@ -53,6 +53,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     [SerializeField] private bool debugOnPoseReader;
     [SerializeField] private bool debugOnFootIK;
     [SerializeField] private bool debugOnFootIKTarget;
+    [SerializeField] private bool debugOnHint;
     [SerializeField] private bool gizmosOnPoseReader = true;
     [SerializeField] private bool gizmosOnFootIK = true;
 
@@ -322,7 +323,6 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
     private void RenderBackingContacts()
     {
-        RestoreRenderLegs();
         if (!horse || !locomotion || !locomotion.isActiveAndEnabled || feet == null ||
             !horse.IsStableGrounded || (horse.horizontalSpeed >= 0f && !(ActiveTurn && turnController.FinishingBacking))) return;
         for (int i = 0; i < feet.Length && i < renderLegs.Length; i++)
@@ -354,10 +354,95 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         }
     }
 
-    // Compare the solved scene hoof to the pre-IK sample rebased onto the same rendered root.
+    private struct HintSample
+    {
+        public HorseBendTrace animated, core, input, solved, rendered;
+        public int frame, version;
+        public float weight;
+    }
+
+    private readonly HintSample[] hintHistory = new HintSample[2];
+    private readonly HorseBendTrace[] solvedLegs = new HorseBendTrace[2];
+
+    private static HorseBendTrace SceneLeg(HorseFootPoseReader reader)
+    {
+        var a = reader.Leg1Transform;
+        var b = reader.Leg2Transform;
+        var c = reader.Leg3Transform;
+        var legRoot = reader.data.LegRoot;
+        var result = new HorseBendTrace
+        {
+            root = legRoot ? legRoot.localRotation : Quaternion.identity,
+            upper = a.localRotation, middle = b.localRotation, tip = c.localRotation
+        };
+        result.Measure(a.position, b.position, c.position, reader.IKConstraint.data.hint.position);
+        return result;
+    }
+
+    private static Vector4 RotationDelta(HorseBendTrace a, HorseBendTrace b) => new Vector4(
+        Quaternion.Angle(a.root, b.root), Quaternion.Angle(a.upper, b.upper),
+        Quaternion.Angle(a.middle, b.middle), Quaternion.Angle(a.tip, b.tip));
+
+    private static bool Changed(HorseBendTrace a, HorseBendTrace b)
+    {
+        Vector4 d = RotationDelta(a, b);
+        return Vector3.Angle(a.bend, b.bend) >= 20f || a.signedDistance * b.signedDistance < 0f ||
+               Mathf.Max(Mathf.Max(d.x, d.y), Mathf.Max(d.z, d.w)) >= 15f;
+    }
+
+    private static string Describe(string stage, HorseBendTrace a, HorseBendTrace b) =>
+        $" {stage}[bendJump={Vector3.Angle(a.bend, b.bend):F1}° signedMm={a.signedDistance * 1000f:F1}->{b.signedDistance * 1000f:F1} localDeg={RotationDelta(a, b):F1}]";
+
+    private void TraceHints(bool rendered)
+    {
+        for (int i = 0; i < 2 && i < feet.Length; i++)
+        {
+            var reader = feet[i];
+            ref HintSample sample = ref hintHistory[i];
+            if (!reader || !reader.isActiveAndEnabled || !reader.HasSampledPose ||
+                !reader.DebugSnapshots.IsCreated || !reader.DebugSnapshots[0].hasHintTrace ||
+                !reader.Leg1Transform || !reader.Leg2Transform || !reader.Leg3Transform ||
+                !reader.IKConstraint || !reader.IKConstraint.data.hint)
+            {
+                sample = default;
+                continue;
+            }
+            if (!rendered)
+            {
+                solvedLegs[i] = SceneLeg(reader);
+                continue;
+            }
+
+            var pose = reader.DebugSnapshots[0];
+            HintSample prev = sample;
+            sample = new HintSample
+            {
+                frame = Time.frameCount, version = reader.SampledPoseVersion, weight = pose.hintWeight,
+                animated = pose.animated, core = pose.compensated, input = pose.beforeIK,
+                solved = solvedLegs[i], rendered = SceneLeg(reader)
+            };
+            bool first = prev.version == 0 || prev.frame != sample.frame - 1 || prev.version > sample.version;
+            if (first) prev = sample;
+            if (first || Changed(prev.animated, sample.animated) || Changed(prev.core, sample.core) ||
+                Changed(prev.input, sample.input) || Changed(prev.solved, sample.solved) ||
+                Changed(prev.rendered, sample.rendered) || Mathf.Abs(prev.weight - sample.weight) >= 0.25f)
+                Debug.Log($"[HorseHint] {reader.name} frame={sample.frame} pose={prev.version}->{sample.version} first={first} " +
+                    $"weight={prev.weight:F3}->{sample.weight:F3} ikWeight={reader.IKConstraint.weight:F2} " +
+                    $"inputJump={Vector3.Angle(prev.input.bend, sample.input.bend):F1}° solvedJump={Vector3.Angle(prev.solved.bend, sample.solved.bend):F1}° " +
+                    $"correction={Vector3.Angle(sample.input.bend, sample.solved.bend):F1}° targetRatio={pose.hintTargetRatio:F4}" +
+                    Describe("Anim", prev.animated, sample.animated) + Describe("Core", prev.core, sample.core) +
+                    Describe("Reader", prev.input, sample.input) + Describe("IK", prev.solved, sample.solved) +
+                    Describe("Render", prev.rendered, sample.rendered) +
+                    $" IKDeltaDeg={RotationDelta(sample.input, sample.solved):F1}", reader);
+        }
+    }
+
     private void LateUpdate()
     {
+        RestoreRenderLegs();
+        if (debugOnHint && feet != null) TraceHints(false);
         RenderBackingContacts();
+        if (debugOnHint && feet != null) TraceHints(true);
         if (!debugOnFootIKTarget || !horse || !locomotion || !locomotion.isActiveAndEnabled || feet == null) return;
         TraceHoofWorldPositions();
         for (int i = 0; i < feet.Length && i < planTraces.Length; i++)
@@ -979,6 +1064,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             command.renderContactWeight = 0f;
         }
         command.tracePose = debugOnPoseReader;
+        command.traceHint = debugOnHint && IsFrontFoot(foot);
         command.traceTarget = debugOnFootIKTarget;
         if (ikConstraint && Mathf.Abs(ikConstraint.weight - effectiveWeight) > 0.0001f)
             ikConstraint.weight = effectiveWeight;
