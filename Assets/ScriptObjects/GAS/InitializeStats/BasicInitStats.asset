@@ -27,6 +27,9 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
     Value: 25
     isInherited: 0
+  - Attribute: {fileID: 11400000, guid: c8bfb30d16594c28aeb8955f56cfe30f, type: 2}
+    Value: 5
+    isInherited: 0
   - Attribute: {fileID: 11400000, guid: 1fad4ecd2798ed84cae272f475d81a63, type: 2}
     Value: 5
     isInherited: 0
@@ -54,6 +57,9 @@ MonoBehaviour:
     isInherited: 0
   - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
     Value: 25
+    isInherited: 0
+  - Attribute: {fileID: 11400000, guid: c8bfb30d16594c28aeb8955f56cfe30f, type: 2}
+    Value: 5
     isInherited: 0
   - Attribute: {fileID: 11400000, guid: 1fad4ecd2798ed84cae272f475d81a63, type: 2}
     Value: 5

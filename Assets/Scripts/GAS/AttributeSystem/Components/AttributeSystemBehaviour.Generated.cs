@@ -22,6 +22,8 @@ namespace SBR.GAS.AttributeSystem.Components
         public AttributeSO SpeedBackwardMaxLimit => _generated_SpeedBackwardMaxLimit;
         private AttributeSO _generated_SpeedForwardMaxLimit;
         public AttributeSO SpeedForwardMaxLimit => _generated_SpeedForwardMaxLimit;
+        private AttributeSO _generated_SpeedForwardMinLimit;
+        public AttributeSO SpeedForwardMinLimit => _generated_SpeedForwardMinLimit;
         partial void BindGeneratedAttributeAccessor(AttributeSO attribute)
         {
             if (attribute == null) return;
@@ -34,6 +36,7 @@ namespace SBR.GAS.AttributeSystem.Components
             if (attribute.name == "JumpForce") { _generated_JumpForce = attribute; return; }
             if (attribute.name == "SpeedBackwardMaxLimit") { _generated_SpeedBackwardMaxLimit = attribute; return; }
             if (attribute.name == "SpeedForwardMaxLimit") { _generated_SpeedForwardMaxLimit = attribute; return; }
+            if (attribute.name == "SpeedForwardMinLimit") { _generated_SpeedForwardMinLimit = attribute; return; }
         }
         partial void ClearGeneratedAttributeAccessors()
         {
@@ -46,6 +49,7 @@ namespace SBR.GAS.AttributeSystem.Components
             _generated_JumpForce = null;
             _generated_SpeedBackwardMaxLimit = null;
             _generated_SpeedForwardMaxLimit = null;
+            _generated_SpeedForwardMinLimit = null;
         }
     }
 }

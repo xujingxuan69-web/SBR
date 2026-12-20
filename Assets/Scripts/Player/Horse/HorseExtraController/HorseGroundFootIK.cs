@@ -966,10 +966,10 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             heightFromGround = Vector3.Dot(probePosition - (groundPointAtFoot + up * footHeight), up) -
                                rootYOffset;
         }
-        else if (useFallback)
+        else if (useFallback && rootYOffset < rayLength - rayStartHeight - footHeight)
         {
-            // Virtual plane through this leg pair's root. Preserve animated hoof lift
-            // by subtracting the same root-relative height as for a real hit.
+            // A high swing can put flat ground beyond cast range. Let correction
+            // decay to zero there, retaining the virtual plane for lower misses.
             heightFromGround = Vector3.Dot(probePosition - groundingRoot.position, up)
                                - footHeight - rootYOffset;
         }
@@ -1315,8 +1315,26 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         if (!hit.collider || Vector3.Angle(hit.normal, up) > maxGroundSlopeAngle)
             return false;
 
-        return !horse || (hit.collider.transform != horse.transform &&
-                          !hit.collider.transform.IsChildOf(horse.transform));
+        if (!horse) return true;
+        if (hit.collider.transform.IsChildOf(horse.transform)) return false;
+        var motor = horse.kcc;
+        if (!motor || !motor.GroundingStatus.IsStableOnGround) return true;
+
+        // A horizontal box top can pass the slope test even when its side blocks the motor.
+        Vector3 ground = motor.GroundingStatus.GroundPoint;
+        float rise = Vector3.Dot(hit.point - ground, up);
+        if (rise <= .025f) return true;
+        if (horse.IsBlockedStep(hit.collider)) return false;
+        float step = motor.StepHandling == KinematicCharacterController.StepHandlingMethod.None
+            ? 0f : motor.MaxStepHeight;
+        if (rise <= step + .01f) return true;
+
+        Vector3 across = Vector3.ProjectOnPlane(hit.point - ground, up);
+        if (across.sqrMagnitude < .0001f) return true;
+        // Test the face of the sampled surface, leaving continuous ramps and stairs usable.
+        var ray = new Ray(ground + up * (step + .005f), across.normalized);
+        return !hit.collider.Raycast(ray, out var face, across.magnitude + .01f) ||
+               Vector3.Angle(face.normal, up) <= motor.MaxStableSlopeAngle;
     }
 
     private string FormatHit(bool hit, RaycastHit hitInfo, bool valid)

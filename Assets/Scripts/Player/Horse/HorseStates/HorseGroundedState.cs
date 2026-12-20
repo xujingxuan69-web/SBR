@@ -2,26 +2,12 @@ using UnityEngine;
 
 public class HorseGroundedState : HorseState
 {
-    // Horse_AC/Ground uses 0.15 for WalkForward and 1 for Run.
-    private const float FullRunSpeed = 20f;
-    private const float FullWalkSpeed = 0.15f * FullRunSpeed;
     private static readonly int GroundSpeed = Animator.StringToHash("GroundSpeed");
-    internal static readonly int GroundPlayback = Animator.StringToHash("GroundPlayback");
-    private readonly float meanSquaredTurnRadius;
+    private static readonly int GroundPlayback = Animator.StringToHash("GroundPlayback");
 
     public HorseGroundedState(Horse _player, EntityStateMachine<Horse> _stateMachine, string _animBoolName)
         : base(_player, _stateMachine, _animBoolName)
     {
-        var locomotion = _player.GetComponent<HorseLocomotionFootController>();
-        var contacts = locomotion ? locomotion.ContactData : null;
-        if (!contacts || contacts.walkSupport == null || contacts.walkSupport.Length != 4) return;
-
-        // Baked stance positions are relative to the horse's rotation pivot.
-        foreach (var support in contacts.walkSupport)
-        {
-            Vector3 p = _player.transform.TransformVector(support.position);
-            meanSquaredTurnRadius += Vector3.Cross(_player.transform.up, p).sqrMagnitude * 0.25f;
-        }
     }
 
     public override void Enter()
@@ -87,17 +73,10 @@ public class HorseGroundedState : HorseState
 
     private void UpdateGroundAnim()
     {
-        float speed = player.horizontalSpeed;
-        if (speed > 0f && speed < FullWalkSpeed && player.TurnYawRate != 0f && meanSquaredTurnRadius > 0f)
-        {
-            float yaw = player.TurnYawRate * Mathf.Deg2Rad;
-            float combined = Mathf.Sqrt(speed * speed + yaw * yaw * meanSquaredTurnRadius);
-            speed = Mathf.Lerp(speed, Mathf.Min(combined, FullWalkSpeed),
-                HorseLocomotionFootController.TravelBlend(speed));
-        }
-
-        // Backing uses Idle for the body. The foot planner supplies the diagonal gait.
-        player.anim.SetFloat(GroundSpeed, Mathf.Clamp01(speed / FullRunSpeed));
-        player.anim.SetFloat(GroundPlayback, 1f);
+        player.EnsureSpeedReferences();
+        float speed = Mathf.Max(0f, player.horizontalSpeed);
+        float run = player.InitialRunSpeed;
+        player.anim.SetFloat(GroundSpeed, speed);
+        player.anim.SetFloat(GroundPlayback, run > 0f ? Mathf.Max(1f, speed / run) : 1f);
     }
 }

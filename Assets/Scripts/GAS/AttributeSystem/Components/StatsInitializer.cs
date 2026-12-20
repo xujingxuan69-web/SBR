@@ -20,6 +20,14 @@ namespace SBR.GAS.AttributeSystem.Components
             if (_initOnStart) InitStats();
         }
 
+        public float GetInitialValue(SBR.GAS.AttributeSystem.ScriptableObjects.AttributeSO attribute)
+        {
+            if (attribute && _statsProvider?.Stats != null)
+                foreach (var stat in _statsProvider.Stats)
+                    if (stat.Attribute == attribute) return stat.Value;
+            return 0f;
+        }
+
         public void InitStats()
         {
             if (_attributeSystem == null || _statsProvider == null || _statsProvider.Stats == null)

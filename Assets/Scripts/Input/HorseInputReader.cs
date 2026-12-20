@@ -15,6 +15,8 @@ public class HorseInputReader : PlayerInputReader
 
     private void OnDisable()
     {
+        MoveInput = Vector2.zero;
+        ClearBufferedJump();
         inputActions.Player_Horse.Jump.performed -= OnJump;
         inputActions.Player_Horse.Disable();
     }

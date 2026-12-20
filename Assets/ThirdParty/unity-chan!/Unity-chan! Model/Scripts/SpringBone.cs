@@ -75,6 +75,12 @@ namespace UnityChan
 			prevTipPos = child.position;
 		}
 
+		public void TranslateHistory(Vector3 displacement)
+		{
+			currTipPos += displacement;
+			prevTipPos += displacement;
+		}
+
 		public void UpdateSpring ()
 		{
             //Kobayashi

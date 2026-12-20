@@ -94,10 +94,41 @@ public class Horse : Entity
         jumpVelocityPending = true;
     }
 
+    internal float ForwardSpeedCap { get; set; } = float.PositiveInfinity;
+    private bool FrontBlocked => IsStableGrounded &&
+        Time.fixedTime - frontBlockTime <= 2f * Time.fixedDeltaTime &&
+        Vector3.Dot(kcc.CharacterForward, frontBlockNormal) <= -0.5f;
+    internal float EffectiveForwardCap => Mathf.Min(GetAttributeValue(attributeSystem.SpeedForwardMaxLimit),
+        FrontBlocked ? Mathf.Min(ForwardSpeedCap, InitialWalkSpeed) : ForwardSpeedCap);
+    internal float InitialWalkSpeed { get; private set; }
+    internal float InitialRunSpeed { get; private set; }
+
+    internal void EnsureSpeedReferences()
+    {
+        if (InitialRunSpeed > 0f) return;
+        var stats = GetComponent<SBR.GAS.AttributeSystem.Components.StatsInitializer>();
+        if (!stats) return;
+        InitialWalkSpeed = stats.GetInitialValue(attributeSystem.SpeedForwardMinLimit);
+        InitialRunSpeed = stats.GetInitialValue(attributeSystem.SpeedForwardMaxLimit);
+    }
+
     public override void ChangeHorizontalSpeedBy(float _acc)
     {
-        horizontalSpeed += _acc * Time.fixedDeltaTime;
-        horizontalSpeed = Mathf.Clamp(horizontalSpeed,
+        float nextSpeed = horizontalSpeed + _acc * Time.fixedDeltaTime;
+        if (nextSpeed > ForwardSpeedCap)
+        {
+            float braking = GetAttributeValue(attributeSystem.Deceleration);
+            float limit = Mathf.Max(ForwardSpeedCap, horizontalSpeed - braking * Time.fixedDeltaTime);
+            nextSpeed = Mathf.Min(nextSpeed, limit);
+        }
+        EnsureSpeedReferences();
+        if (nextSpeed > InitialWalkSpeed && FrontBlocked)
+        {
+            float braking = GetAttributeValue(attributeSystem.AccelerationBackward);
+            float limit = Mathf.Max(InitialWalkSpeed, horizontalSpeed - braking * Time.fixedDeltaTime);
+            nextSpeed = Mathf.Min(nextSpeed, limit);
+        }
+        horizontalSpeed = Mathf.Clamp(nextSpeed,
             -GetAttributeValue(attributeSystem.SpeedBackwardMaxLimit), 
             GetAttributeValue(attributeSystem.SpeedForwardMaxLimit));
     }
@@ -116,10 +147,28 @@ public class Horse : Entity
         }
     }
 
+    private Collider blockedStep;
+    private float frontBlockTime = float.NegativeInfinity;
+    private Vector3 frontBlockNormal;
+    private float blockedStepTime = float.NegativeInfinity;
+    internal bool IsBlockedStep(Collider surface) =>
+        surface == blockedStep && Time.fixedTime - blockedStepTime <= 2f * Time.fixedDeltaTime;
+
     public override void OnMovementHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint,
         ref HitStabilityReport hitStabilityReport)
     {
         base.OnMovementHit(hitCollider, hitNormal, hitPoint, ref hitStabilityReport);
+        if (!hitStabilityReport.IsStable && Mathf.Abs(Vector3.Dot(hitNormal, kcc.CharacterUp)) < .1f)
+        {
+            blockedStep = hitCollider;
+            blockedStepTime = Time.fixedTime;
+            // Keep frontal contact separate so a side hit in the same step cannot overwrite it.
+            if (Vector3.Dot(kcc.CharacterForward, hitNormal) <= -0.5f)
+            {
+                frontBlockNormal = hitNormal;
+                frontBlockTime = Time.fixedTime;
+            }
+        }
         /*if (stateMachine != null && stateMachine.currentState == jumpState)
             return;
 
@@ -249,6 +298,8 @@ public class Horse : Entity
     #endregion
 
     #region ObstacleDetection
+    internal Transform IgnoredHeadObstacleRoot { get; set; }
+
     public int GetObstacleInFront()
     {
         int hitCount = Physics.OverlapSphereNonAlloc(
@@ -258,7 +309,8 @@ public class Horse : Entity
         for (int i = 0; i < hitCount; i++)
         {
             Collider hit = obstacleHitBuffer[i];
-            if (!SupportsClosestPoint(hit) || hit.transform.IsChildOf(transform))
+            if (!SupportsClosestPoint(hit) || hit.transform.IsChildOf(transform) ||
+                (IgnoredHeadObstacleRoot && hit.transform.IsChildOf(IgnoredHeadObstacleRoot)))
                 continue;
 
             obstacleHitBuffer[supportedCount++] = hit;

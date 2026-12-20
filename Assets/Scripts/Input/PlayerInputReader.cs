@@ -22,6 +22,8 @@ public class PlayerInputReader : MonoBehaviour
         inputActions?.Dispose();
     }
 
+    protected void ClearBufferedJump() => lastJumpPressedTime = float.NegativeInfinity;
+
     protected void OnJump(InputAction.CallbackContext context) => lastJumpPressedTime = Time.time;
 
     public void SetGroundedTime() => lastGroundedTime = Time.time;

@@ -1749,6 +1749,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8392473769438560466}
   - component: {fileID: 1542557882887413045}
+  - component: {fileID: 1542557882887413046}
   m_Layer: 0
   m_Name: Armature
   m_TagString: Untagged
@@ -1776,6 +1777,24 @@ Transform:
   - {fileID: 4400137038277240566}
   m_Father: {fileID: 6805592825128743869}
   m_LocalEulerAnglesHint: {x: -89.98021, y: 0, z: 0}
+--- !u!114 &1542557882887413046
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4266913229921516355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68443ef588c646d38eb50d5b08acde31, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  windStrength: 0.06
+  runningLift: 0.78
+  flutterStrength: 0.012
+  frequency: 1.35
+  tipDelay: 0.38
+  motionCompensation: 0.94
 --- !u!114 &1542557882887413045
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1804,7 +1823,7 @@ MonoBehaviour:
       outWeight: 0.33333334
     - serializedVersion: 3
       time: 1.0153219
-      value: 0.5092946
+      value: 0.32
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -1814,7 +1833,7 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  dragForce: 1.2
+  dragForce: 0.88
   dragCurve:
     serializedVersion: 2
     m_Curve:
@@ -1829,7 +1848,7 @@ MonoBehaviour:
       outWeight: 0.33333334
     - serializedVersion: 3
       time: 1.0153219
-      value: 0.5092946
+      value: 0.42
       inSlope: 0
       outSlope: 0
       tangentMode: 0
