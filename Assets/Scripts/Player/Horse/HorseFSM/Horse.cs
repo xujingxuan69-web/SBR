@@ -8,7 +8,7 @@ public class Horse : Entity
     [field: SerializeField] protected float maxTurnSpeed { get; private set; } = 150f;
     [field: SerializeField] protected float minTurnSpeed { get; private set; } = 40f;
 
-    [SerializeField, Min(0f)] private float stationaryTurnSpeed = 28f;
+    [SerializeField, Min(0f)] private float stationaryTurnSpeed = 50f;
     public float TurnYawRate { get; private set; }
     internal float StationaryYawRate => turnInput * stationaryTurnSpeed;
 
@@ -33,6 +33,8 @@ public class Horse : Entity
     #endregion
     #region RuntimeData
     private float turnInput = 0f;
+    private float previousTurnInput, signedTurnSpeed;
+    private bool reversingSteering;
     private HorseLocomotionFootController footPlanner;
     private bool jumpVelocityPending;
     private Vector3 steepSlopeUphillDirection;
@@ -100,6 +102,7 @@ public class Horse : Entity
         Vector3.Dot(kcc.CharacterForward, frontBlockNormal) <= -0.5f;
     internal float EffectiveForwardCap => Mathf.Min(GetAttributeValue(attributeSystem.SpeedForwardMaxLimit),
         FrontBlocked ? Mathf.Min(ForwardSpeedCap, InitialWalkSpeed) : ForwardSpeedCap);
+    internal float RigScale => anim ? anim.transform.localScale.x : 1f;
     internal float InitialWalkSpeed { get; private set; }
     internal float InitialRunSpeed { get; private set; }
 
@@ -201,10 +204,18 @@ public class Horse : Entity
         float speedRatio = Mathf.Clamp01(Mathf.Abs(horizontalSpeed) / GetAttributeValue(attributeSystem.SpeedForwardMaxLimit));
         float turnSpeed = IsStableGrounded ? Mathf.Lerp(minTurnSpeed, maxTurnSpeed, speedRatio) : minTurnSpeed * 0.5f;
 
-        float turnDirection = turnInput * (horizontalSpeed < -0.1f ? -1 : 1); //后退需要反转旋转方向
-        if (!IsMoving && IsStableGrounded && stateMachine.currentState == groundedState)
+        bool grounded = IsStableGrounded && stateMachine.currentState == groundedState;
+        if (!IsMoving && grounded)
             turnSpeed = stationaryTurnSpeed;
-        TurnYawRate = turnDirection * turnSpeed;
+        float target = horizontalSpeed < -0.1f ? -turnSpeed : turnSpeed;
+        // Only blend a held steering input across the reverse boundary.
+        reversingSteering = grounded && previousTurnInput * turnInput > 0f &&
+            (reversingSteering || signedTurnSpeed * target < 0f);
+        signedTurnSpeed = reversingSteering
+            ? Mathf.MoveTowards(signedTurnSpeed, target, 300f * deltaTime) : target;
+        reversingSteering &= signedTurnSpeed != target;
+        previousTurnInput = grounded ? turnInput : 0f;
+        TurnYawRate = turnInput * signedTurnSpeed;
         currentRotation = Quaternion.AngleAxis(TurnYawRate * deltaTime, Vector3.up) * currentRotation;
         //四元数Quaternion表示旋转的行为，如这里的Quaternion.AngleAxis就表示根据Vector3.up所在的Y轴，旋转yaw度，也就是在XZ平面顺时针旋转yaw度
         //四元数相乘，就表示旋转的叠加，但是旋转顺序的不同，就会导致结果不同
@@ -214,7 +225,7 @@ public class Horse : Entity
         //这里把currentRotation放右边，就是先按照初始的当前坐标轴（世界坐标轴）进行左右旋转，再叠加自身的旋转
         //如果是currentRotation * Quaternion.AngleAxis(yaw, Vector3.up)，则是在自身的旋转上叠加当前坐标轴旋转，这样可能导致旋转错误
 
-        onTurn?.Invoke(turnDirection);
+        onTurn?.Invoke(turnSpeed > 0f ? Mathf.Clamp(TurnYawRate / turnSpeed, -1f, 1f) : 0f);
     }
 
     public override void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime)
@@ -292,7 +303,8 @@ public class Horse : Entity
             currentVelocity = horizontalVelocity + Vector3.Project(currentVelocity, up);
         }
 
-        currentVelocity += Physics.gravity * deltaTime;
+        // Scale only the horse's gravity with its launch velocity to preserve airtime.
+        currentVelocity += Physics.gravity * (RigScale * deltaTime);
         verticalSpeed = currentVelocity.y;
     }
     #endregion

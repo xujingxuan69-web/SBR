@@ -338,7 +338,7 @@ public sealed class FirstRace : MonoBehaviour
         if(finished)
         {
             if(horse.IsStableGrounded)
-                horse.SetHorizontalSpeedAs(Mathf.MoveTowards(horse.horizontalSpeed,0,7f*Time.fixedDeltaTime));
+                horse.SetHorizontalSpeedAs(Mathf.MoveTowards(horse.horizontalSpeed,0,7f*horse.RigScale*Time.fixedDeltaTime));
             return;
         }
         var pos=horse.kcc.TransientPosition;

@@ -23,26 +23,26 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: c0e2ca915a17c324fbd7cc096970a197, type: 2}
     Value: 5
     isInherited: 1
-  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
-    Value: 4
-    isInherited: 1
   - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
-    Value: 25
+    Value: 15
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: c8bfb30d16594c28aeb8955f56cfe30f, type: 2}
-    Value: 6
+    Value: 3.5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 1fad4ecd2798ed84cae272f475d81a63, type: 2}
-    Value: 5
+    Value: 3
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 5527a35a33fe1594f994385f7d0884df, type: 2}
-    Value: 5
+    Value: 3
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
-    Value: 5
+    Value: 3
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
+    Value: 2.5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 1894a2fd5a26aa443b5e197bd97c8915, type: 2}
-    Value: 12
+    Value: 8
     isInherited: 1
   nonInheritedStatsEditorView: []
   <Stats>k__BackingField:
@@ -55,24 +55,24 @@ MonoBehaviour:
   - Attribute: {fileID: 11400000, guid: c0e2ca915a17c324fbd7cc096970a197, type: 2}
     Value: 5
     isInherited: 1
-  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
-    Value: 4
-    isInherited: 1
   - Attribute: {fileID: 11400000, guid: b1748d8f73e84f64a91a7aa8ca3aee1b, type: 2}
-    Value: 25
+    Value: 15
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: c8bfb30d16594c28aeb8955f56cfe30f, type: 2}
-    Value: 6
+    Value: 3.5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 1fad4ecd2798ed84cae272f475d81a63, type: 2}
-    Value: 5
+    Value: 3
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 5527a35a33fe1594f994385f7d0884df, type: 2}
-    Value: 5
+    Value: 3
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 9c1184d5968326a4893b8052657537cb, type: 2}
-    Value: 5
+    Value: 3
+    isInherited: 1
+  - Attribute: {fileID: 11400000, guid: ebcf6def9f890dc4d902b7cfabecac36, type: 2}
+    Value: 2.5
     isInherited: 1
   - Attribute: {fileID: 11400000, guid: 1894a2fd5a26aa443b5e197bd97c8915, type: 2}
-    Value: 12
+    Value: 8
     isInherited: 1

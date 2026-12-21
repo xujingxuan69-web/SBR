@@ -144,15 +144,16 @@ public class HorseBodyController : MonoBehaviour
         backingMotion = Vector3.Lerp(backingMotion, motion, Mathf.Clamp01(Time.fixedDeltaTime * 25f));
         // Flex Core and Body in opposite directions while keeping terrain pitch independent.
         float reverseWeight = heightAdjustmentAllowed && player.IsStableGrounded
-            ? HorseLocomotionFootController.BackingWeight(player.horizontalSpeed) : 0f;
+            ? HorseLocomotionFootController.BackingWeight(player.horizontalSpeed / player.RigScale) : 0f;
         bool returning = reverseWeight < backingPosture && heightAdjustmentAllowed && player.IsStableGrounded;
         backingPosture = Mathf.MoveTowards(backingPosture, reverseWeight,
             (returning ? postureReturnRate : 5f) * Time.fixedDeltaTime);
         if (!returning) postureReturnRate = backingPosture / 0.6f;
         float appliedPitch = Mathf.Clamp(pelvisPitchAngle + 3f * backingPosture + 0.8f * backingMotion.z,
             -maxPelvisRotationAngle, maxPelvisRotationAngle);
-        Vector3 worldBodyOffset = characterUp * (bodyHeightOffset + 0.03f * backingMotion.y - 0.045f * backingPosture)
-            + currentRight * (0.015f * backingMotion.x);
+        float rigScale = player.RigScale;
+        Vector3 worldBodyOffset = characterUp * (bodyHeightOffset + rigScale * (0.03f * backingMotion.y - 0.045f * backingPosture))
+            + currentRight * (0.015f * rigScale * backingMotion.x);
         Quaternion bodyRotation = Quaternion.AngleAxis(-backingMotion.x, flatForward)
             * Quaternion.AngleAxis(appliedPitch, currentRight);
         bodyHeightSourceFrame = Time.frameCount;

@@ -55,9 +55,9 @@ internal static class HorseFootContactBaker
                     if (curves[j].Evaluate(referencePhase) <= 0f)
                         throw new InvalidOperationException($"Stance outside contact interval for {name}/{Feet[j]}");
                     // Half-open contact window: strike to first non-contact sample.
-                    touchdown[j] = prefab.transform.InverseTransformPoint(source.TransformPoint(points[j][start]));
-                    Vector3 liftOff = prefab.transform.InverseTransformPoint(
-                        source.TransformPoint(points[j][(start + count) % Samples]));
+                    // Store rig-local distances. The locomotion controller applies the model scale once.
+                    touchdown[j] = points[j][start];
+                    Vector3 liftOff = points[j][(start + count) % Samples];
                     // Undo in-place motion over the flight window and normalize the
                     // resulting forward path between lift-off and the next touchdown.
                     int swing = Samples - count;
@@ -67,13 +67,13 @@ internal static class HorseFootContactBaker
                     for (int k = 1; k < swing; k++)
                     {
                         Vector3 local = points[j][(start + count + k) % Samples];
-                        float z = prefab.transform.InverseTransformPoint(source.TransformPoint(local)).z;
+                        float z = local.z;
                         flight[k] = Mathf.Clamp01((z - liftOff.z) / stride + k / (float)Samples);
                     }
                     flight[swing] = 1f;
                     support[j] = new HorseFootContacts.Support
                     {
-                        position = prefab.transform.InverseTransformPoint(source.TransformPoint(stance)),
+                        position = stance,
                         flight = flight,
                         strikeToStance = midpoint / Samples,
                         strikePhase = start / (float)Samples,

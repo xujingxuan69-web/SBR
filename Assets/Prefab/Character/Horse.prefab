@@ -196,7 +196,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 0.2
+  radius: 0.1227736
 --- !u!1 &364866598840003135
 GameObject:
   m_ObjectHideFlags: 0
@@ -487,11 +487,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 8887291094568270927}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.2
+  radius: 0.1227736
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.07, z: 0}
+  springForce: {x: 0, y: -0.0429707, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -755,11 +755,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 3716808270271532967}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.19
+  radius: 0.1166349
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.01, z: 0}
+  springForce: {x: 0, y: -0.0061387, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -848,11 +848,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 1675074915217691862}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.25
+  radius: 0.1534669
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.07, z: 0}
+  springForce: {x: 0, y: -0.0429707, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -1036,10 +1036,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.72
-  m_Height: 2.5
+  m_Radius: 0.4419848
+  m_Height: 1.5346696
   m_Direction: 1
-  m_Center: {x: 0, y: 1.36, z: 0}
+  m_Center: {x: 0, y: 0.8348603, z: 0}
 --- !u!114 &744924052578877337
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1053,9 +1053,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   Capsule: {fileID: 1472723717824223712}
-  CapsuleRadius: 0.72
-  CapsuleHeight: 2.5
-  CapsuleYOffset: 1.36
+  CapsuleRadius: 0.4419848
+  CapsuleHeight: 1.5346696
+  CapsuleYOffset: 0.8348603
   CapsulePhysicsMaterial: {fileID: 0}
   GroundDetectionExtraDistance: 0
   MaxStableSlopeAngle: 45
@@ -1064,11 +1064,11 @@ MonoBehaviour:
     m_Bits: 4294967295
   DiscreteCollisionEvents: 0
   StepHandling: 1
-  MaxStepHeight: 0.6
+  MaxStepHeight: 0.3683207
   AllowSteppingWithoutStableGrounding: 0
-  MinRequiredStepDepth: 0.1
+  MinRequiredStepDepth: 0.0613868
   LedgeAndDenivelationHandling: 1
-  MaxStableDistanceFromLedge: 0.5
+  MaxStableDistanceFromLedge: 0.3069339
   MaxVelocityForLedgeSnap: 0
   MaxStableDenivelationAngle: 180
   InteractiveRigidbodyHandling: 1
@@ -1105,7 +1105,7 @@ MonoBehaviour:
   showDebugBox: 0
   <maxTurnSpeed>k__BackingField: 150
   <minTurnSpeed>k__BackingField: 50
-  stationaryTurnSpeed: 28
+  stationaryTurnSpeed: 50
   minJumpForceRate: 0.5
   airVelocitySharpness: 4
   groundVelocitySharpness: 15
@@ -1116,7 +1116,7 @@ MonoBehaviour:
     m_Bits: 4294967295
   obstacleCheckOrigin: {fileID: 3191276202353844560}
   obstacleCheckSphereOffset: {x: 0, y: 0, z: 0}
-  <obstacleCheckSphereRadius>k__BackingField: 0.6
+  <obstacleCheckSphereRadius>k__BackingField: 0.3683207
   <InputReader>k__BackingField: {fileID: 5302404879904411373}
 --- !u!114 &7436826109482335712
 MonoBehaviour:
@@ -1134,12 +1134,12 @@ MonoBehaviour:
   turnStepDuration: 0.44
   leadStepReserveTime: 0.6
   followStepReserveTime: 0.3
-  frontStepTrigger: 0.2
+  frontStepTrigger: 0.1227736
   hindStepDuration: 0.38
-  hindStepReserve: 0.15
-  hindStepTrigger: 0.3
-  turnStepHeight: 0.1
-  turnStepMaxDrift: 0.45
+  hindStepReserve: 0.0920802
+  hindStepTrigger: 0.1841603
+  turnStepHeight: 0.0613868
+  turnStepMaxDrift: 0.2762405
   turnStepExitTime: 0.15
   rootAngleLimit: 10
 --- !u!114 &7144691191638821530
@@ -1336,11 +1336,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 1828661652654626953}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.25
+  radius: 0.1534669
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.07, z: 0}
+  springForce: {x: 0, y: -0.0429707, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -1531,26 +1531,26 @@ MonoBehaviour:
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  rayStartHeight: 0.5
-  rayLength: 1.5
-  groundProbeHalfLength: 0.08
-  groundProbeRadius: 0.06
+  rayStartHeight: 0.3069339
+  rayLength: 0.9208017
+  groundProbeHalfLength: 0.0491094
+  groundProbeRadius: 0.0368321
   groundProbePrediction: 0.05
-  maxGroundSampleHeightDifference: 0.12
+  maxGroundSampleHeightDifference: 0.0736641
   maxGroundSampleNormalAngle: 20
-  maxGroundDistance: 0.65
+  maxGroundDistance: 0.3990141
   maxGroundSlopeAngle: 60
   maxFootPitchForward: 60
   maxFootPitchBackward: 10
   maxFootRoll: 10
-  footHeight: 0.02
-  forelegGroundingHeightOffset: -0.12
-  hindLegGroundingHeightOffset: -0.12
+  footHeight: 0.0122774
+  forelegGroundingHeightOffset: -0.0736641
+  hindLegGroundingHeightOffset: -0.0736641
   weight: 1
   footRotationWeight: 1
   ikBlendSpeed: 2.5
   footRotationSpeed: 7
-  maxGroundCorrectionDistance: 0.5
+  maxGroundCorrectionDistance: 0.3069339
   lowerBodyWeight: 1
   liftBodyWeight: 0.5
   debugOnPoseReader: 0
@@ -1638,11 +1638,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 8823798647864862080}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.1
+  radius: 0.0613868
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.07, z: 0}
+  springForce: {x: 0, y: -0.0429707, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -1789,9 +1789,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 68443ef588c646d38eb50d5b08acde31, type: 3}
   m_Name:
   m_EditorClassIdentifier:
-  windStrength: 0.06
+  windStrength: 0.0368321
   runningLift: 0.78
-  flutterStrength: 0.012
+  flutterStrength: 0.0073664
   frequency: 1.35
   tipDelay: 0.38
   motionCompensation: 0.94
@@ -1808,7 +1808,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   dynamicRatio: 1
-  stiffnessForce: 0.15
+  stiffnessForce: 0.0920802
   stiffnessCurve:
     serializedVersion: 2
     m_Curve:
@@ -1897,7 +1897,7 @@ Transform:
   m_GameObject: {fileID: 4473806092710604401}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 2, z: -1.22}
+  m_LocalPosition: {x: 0, y: 1.2277357, z: -0.7489188}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -2164,11 +2164,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 7194892520216570766}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.1
+  radius: 0.0613868
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.01, z: 0}
+  springForce: {x: 0, y: -0.0061387, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -2224,7 +2224,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 0.5
+  radius: 0.3069339
 --- !u!1 &5810213955506370380
 GameObject:
   m_ObjectHideFlags: 0
@@ -2409,7 +2409,7 @@ MonoBehaviour:
   pelvisRotationRatio: 5
   maxPelvisRotationAngle: 15
   groundHeightSharpness: 5
-  maxGroundHeightOffset: 0.5
+  maxGroundHeightOffset: 0.3069339
   debugBodyPitch: 0
   debugBodyHeight: 0
   bodyPitchDebugInterval: 0.25
@@ -2621,11 +2621,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 8240759282334900995}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.15
+  radius: 0.0920802
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.01, z: 0}
+  springForce: {x: 0, y: -0.0061387, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -2776,7 +2776,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 0.5
+  radius: 0.3069339
 --- !u!1 &7646337395845960058
 GameObject:
   m_ObjectHideFlags: 0
@@ -2887,11 +2887,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 5711196910252980394}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.22
+  radius: 0.1350509
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.07, z: 0}
+  springForce: {x: 0, y: -0.0429707, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -2979,7 +2979,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 0.2
+  radius: 0.1227736
 --- !u!1 &7870295862962222090
 GameObject:
   m_ObjectHideFlags: 0
@@ -3164,11 +3164,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 3427804300243789029}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.25
+  radius: 0.1534669
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.07, z: 0}
+  springForce: {x: 0, y: -0.0429707, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -3209,7 +3209,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.6138678, y: 0.6138678, z: 0.6138678}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 8756097190505996802}
@@ -3419,7 +3419,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 0.2
+  radius: 0.1227736
 --- !u!1 &8410993097319304588
 GameObject:
   m_ObjectHideFlags: 0
@@ -3497,7 +3497,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 0.2
+  radius: 0.1227736
 --- !u!1 &8552615529306881072
 GameObject:
   m_ObjectHideFlags: 0
@@ -3609,11 +3609,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 1728787046817206934}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.25
+  radius: 0.1534669
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.05, z: 0}
+  springForce: {x: 0, y: -0.0306934, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -3669,7 +3669,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 0.4
+  radius: 0.2455471
 --- !u!1 &8766937162538920238
 GameObject:
   m_ObjectHideFlags: 0
@@ -3714,7 +3714,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fcb73b690c023734fb267911061a15c6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  radius: 1
+  radius: 0.6138678
 --- !u!1 &8797052004920512595
 GameObject:
   m_ObjectHideFlags: 0
@@ -3818,11 +3818,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 3049092598946290066}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.24
+  radius: 0.1473283
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.07, z: 0}
+  springForce: {x: 0, y: -0.0429707, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -3911,11 +3911,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 2063870424786989765}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.22
+  radius: 0.1350509
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.01, z: 0}
+  springForce: {x: 0, y: -0.0061387, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}
@@ -4029,11 +4029,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   child: {fileID: 8339133271891032777}
   boneAxis: {x: 0, y: 1, z: 0}
-  radius: 0.06
+  radius: 0.0368321
   isUseEachBoneForceSettings: 0
-  stiffnessForce: 1
+  stiffnessForce: 0.6138678
   dragForce: 0
-  springForce: {x: 0, y: -0.01, z: 0}
+  springForce: {x: 0, y: -0.0061387, z: 0}
   colliders:
   - {fileID: 1072927217130340789}
   - {fileID: 5122707380869321226}

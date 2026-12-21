@@ -59,7 +59,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_BindingMode: 0
-  m_FollowOffset: {x: 0, y: 5, z: -15}
+  m_FollowOffset: {x: 0, y: 3.069339, z: -9.208017}
   m_XDamping: 1
   m_YDamping: 1
   m_ZDamping: 1
@@ -190,7 +190,7 @@ MonoBehaviour:
   m_Lens:
     FieldOfView: 40
     OrthographicSize: 10
-    NearClipPlane: 0.1
+    NearClipPlane: 0.0613868
     FarClipPlane: 5000
     Dutch: 0
     ModeOverride: 0
@@ -269,7 +269,7 @@ MonoBehaviour:
   m_Lens:
     FieldOfView: 40
     OrthographicSize: 10
-    NearClipPlane: 0.1
+    NearClipPlane: 0.0613868
     FarClipPlane: 5000
     Dutch: 0
     ModeOverride: 0
@@ -348,7 +348,7 @@ MonoBehaviour:
   m_Lens:
     FieldOfView: 40
     OrthographicSize: 10
-    NearClipPlane: 0.1
+    NearClipPlane: 0.0613868
     FarClipPlane: 5000
     Dutch: 0
     ModeOverride: 0
@@ -392,7 +392,7 @@ Transform:
   m_GameObject: {fileID: 3322329225869362509}
   serializedVersion: 2
   m_LocalRotation: {x: 0.3232651, y: 0, z: 0, w: 0.9463085}
-  m_LocalPosition: {x: 0, y: 2.5, z: -3}
+  m_LocalPosition: {x: 0, y: 1.5346695, z: -1.8416034}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -430,7 +430,7 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.1
+  near clip plane: 0.0613868
   far clip plane: 5000
   field of view: 40
   orthographic: 0
@@ -551,7 +551,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_BindingMode: 0
-  m_FollowOffset: {x: 0, y: 5, z: -15}
+  m_FollowOffset: {x: 0, y: 3.069339, z: -9.208017}
   m_XDamping: 1
   m_YDamping: 1
   m_ZDamping: 1
@@ -679,7 +679,7 @@ MonoBehaviour:
   m_Lens:
     FieldOfView: 40
     OrthographicSize: 10
-    NearClipPlane: 0.1
+    NearClipPlane: 0.0613868
     FarClipPlane: 5000
     Dutch: 0
     ModeOverride: 0
@@ -749,12 +749,12 @@ MonoBehaviour:
   m_BindingMode: 0
   m_SplineCurvature: 0.2
   m_Orbits:
-  - m_Height: 15
-    m_Radius: 15
-  - m_Height: 5
-    m_Radius: 15
-  - m_Height: -3
-    m_Radius: 15
+  - m_Height: 9.208017
+    m_Radius: 9.208017
+  - m_Height: 3.069339
+    m_Radius: 9.208017
+  - m_Height: -1.8416034
+    m_Radius: 9.208017
   m_LegacyHeadingBias: 3.4028235e+38
   m_Rigs:
   - {fileID: 8096233483911465383}
@@ -779,11 +779,11 @@ MonoBehaviour:
   m_TransparentLayers:
     serializedVersion: 2
     m_Bits: 0
-  m_MinimumDistanceFromTarget: 0.3
+  m_MinimumDistanceFromTarget: 0.1841603
   m_AvoidObstacles: 1
   m_DistanceLimit: 0
   m_MinimumOcclusionTime: 0
-  m_CameraRadius: 0.3
+  m_CameraRadius: 0.1841603
   m_Strategy: 1
   m_MaximumEffort: 4
   m_SmoothingTime: 0.15
@@ -849,7 +849,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_BindingMode: 0
-  m_FollowOffset: {x: 0, y: 5, z: -15}
+  m_FollowOffset: {x: 0, y: 3.069339, z: -9.208017}
   m_XDamping: 1
   m_YDamping: 1
   m_ZDamping: 1

@@ -2,6 +2,7 @@ using UnityEngine;
 
 public class HorseGroundedState : HorseState
 {
+    private const float ForwardStartSpeed = 0.3f;
     private static readonly int GroundSpeed = Animator.StringToHash("GroundSpeed");
     private static readonly int GroundPlayback = Animator.StringToHash("GroundPlayback");
 
@@ -67,7 +68,17 @@ public class HorseGroundedState : HorseState
         if (isOpposite) acc += Mathf.Sign(acc) *
                 player.GetAttributeValue(player.attributeSystem.Deceleration);
 
+        float previousSpeed = player.horizontalSpeed;
         player.ChangeHorizontalSpeedBy(acc);
+
+        // Only launch from rest. Keep the continuous braking curve when reversing direction.
+        if (verticalInput > 0.1f && previousSpeed == 0f && player.horizontalSpeed > 0f &&
+            player.IsStableGrounded && !player.IsBlockedBySteepSlope)
+        {
+            float startSpeed = Mathf.Min(ForwardStartSpeed, player.EffectiveForwardCap);
+            if (player.horizontalSpeed < startSpeed)
+                player.SetHorizontalSpeedAs(startSpeed);
+        }
         
     }
 

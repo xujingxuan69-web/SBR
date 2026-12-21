@@ -45,7 +45,8 @@ public sealed class HorseTailWind : MonoBehaviour
         Vector3 velocity = warped ? Vector3.zero : travel / Time.fixedDeltaTime;
         // Smooth the relative wind through turns and let it decay after braking.
         wind = Vector3.Lerp(wind, -velocity, 1f - Mathf.Exp(-7f * Time.fixedDeltaTime));
-        float speed = Mathf.Clamp01(wind.magnitude / 25f);
+        horse.EnsureSpeedReferences();
+        float speed = Mathf.Clamp01(wind.magnitude / Mathf.Max(.01f, horse.InitialRunSpeed));
         // Bring the dock up during a run, before the horse reaches top speed.
         float carry = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .85f, speed));
         float pressure = speed * speed;
