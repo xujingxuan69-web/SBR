@@ -78,3 +78,6 @@ crashlytics-build.properties
 /Assets/unity-chan\!/Unity-chan\! Model/Prefabs
 /Assets/unity-chan\!/Unity-chan\! Model/Scenes
 /Assets/unity-chan\!/Unity-chan\! Model/Documentation
+
+# Local diagnostic workspaces
+/.codex-work/

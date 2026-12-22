@@ -15,6 +15,11 @@ public class HorseUnGroundedState : HorseState
         base.Exit();
     }
 
+    protected virtual void UpdateAirAnimation()
+    {
+        player.anim.SetFloat("AirSpeed", player.verticalSpeed);
+    }
+
     public override void FixedUpdate()
     {
         base.FixedUpdate();
@@ -22,11 +27,22 @@ public class HorseUnGroundedState : HorseState
 
         if (player.IsStableGrounded || player.IsUnstableGrounded || player.IsBlockedBySteepSlope)
         {
+            // A buffered takeoff is one continuous Air pose. Avoid enabling ground IK
+            // and starting an Air -> Ground transition for a single physics tick.
+            if (player.IsStableGrounded)
+            {
+                player.InputReader.SetGroundedTime();
+                if (player.InputReader.CheckJumpPressed())
+                {
+                    stateMachine.ChangeState(player.jumpState);
+                    return;
+                }
+            }
             stateMachine.ChangeState(player.groundedState);
             return;
         }
 
-        player.anim.SetFloat("AirSpeed", player.verticalSpeed);
+        UpdateAirAnimation();
 
         player.IsObstacleInFront(); //后续要更改逻辑，因为撞墙的头部逻辑不同
     }

@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class HorseGroundedState : HorseState
 {
+    private const float LaunchBlendTime = .22f;
+    private float launchTime = LaunchBlendTime;
     private const float ForwardStartSpeed = 0.3f;
     private static readonly int GroundSpeed = Animator.StringToHash("GroundSpeed");
     private static readonly int GroundPlayback = Animator.StringToHash("GroundPlayback");
@@ -14,6 +16,7 @@ public class HorseGroundedState : HorseState
     public override void Enter()
     {
         base.Enter();
+        launchTime = LaunchBlendTime;
         player.InputReader.SetGroundedTime();
     }
 
@@ -87,6 +90,13 @@ public class HorseGroundedState : HorseState
         player.EnsureSpeedReferences();
         float speed = Mathf.Max(0f, player.horizontalSpeed);
         float run = player.InitialRunSpeed;
+        // Ease the first Idle -> Walk samples without delaying the motor or changing cadence.
+        if (speed <= 0f) launchTime = 0f;
+        else if (launchTime < LaunchBlendTime)
+        {
+            launchTime = Mathf.Min(LaunchBlendTime, launchTime + Time.fixedDeltaTime);
+            speed *= Mathf.SmoothStep(0f, 1f, launchTime / LaunchBlendTime);
+        }
         player.anim.SetFloat(GroundSpeed, speed);
         player.anim.SetFloat(GroundPlayback, run > 0f ? Mathf.Max(1f, speed / run) : 1f);
     }

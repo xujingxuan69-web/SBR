@@ -66,7 +66,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
 
     private struct FootRuntimeState
     {
-        public float backingLift;
+        public float backingLift, brakingClearance;
         public bool hasPreviousProbe;
         public Vector3 previousProbePosition;
         public int previousProbeSampleVersion;
@@ -529,7 +529,7 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             return;
 
         EnsureFootStates();
-        bool allowGroundIK = !IsInAirState();
+        bool allowGroundIK = !SuppressGroundIK();
         UpdateForefeetGroundingRoot();
         bool traceEnabled = debugOnFootIKTarget && horse && locomotion && locomotion.isActiveAndEnabled;
         if (traceEnabled != strideDebugActive)
@@ -640,9 +640,9 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             nextTargetDiagnosticTimes = new float[feet.Length];
     }
 
-    private bool TryGetLegPairGround(int first, Vector3 up, out Vector3 point)
+    private bool TryGetLegPairGround(int first, Vector3 up, out RaycastHit hit)
     {
-        point = default;
+        hit = default;
         HorseFootPoseReader left = feet[first];
         HorseFootPoseReader right = feet[first + 1];
         if (!left || !right || !left.HasSampledPose || !right.HasSampledPose)
@@ -651,12 +651,8 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         Vector3 center = (left.SampledFootPosition + right.SampledFootPosition) * 0.5f;
         // Look below a crest without extending the individual hoof casts.
         float bodyRayLength = rayStartHeight + 10f * maxGroundCorrectionDistance;
-        if (!Physics.Raycast(center + up * rayStartHeight, -up, out RaycastHit hit,
-                bodyRayLength, groundMask, QueryTriggerInteraction.Ignore) || !IsValidGroundHit(hit, up))
-            return false;
-
-        point = hit.point;
-        return true;
+        return Physics.Raycast(center + up * rayStartHeight, -up, out hit,
+                bodyRayLength, groundMask, QueryTriggerInteraction.Ignore) && IsValidGroundHit(hit, up);
     }
 
     public bool TryGetBodyGroundFrame(out Vector3 supportPoint, out Vector3 slopeForward)
@@ -664,19 +660,33 @@ public sealed class HorseGroundFootIK : MonoBehaviour
         supportPoint = slopeForward = Vector3.zero;
         Vector3 up = GetCharacterUp();
         if (feet == null || feet.Length < 4 ||
-            !TryGetLegPairGround(0, up, out Vector3 frontCenter) ||
-            !TryGetLegPairGround(2, up, out Vector3 rearCenter))
+            !TryGetLegPairGround(0, up, out RaycastHit front) ||
+            !TryGetLegPairGround(2, up, out RaycastHit rear))
             return false;
 
         Vector3 forward = Vector3.ProjectOnPlane(GetCharacterForward(), up).normalized;
-        Vector3 frontToRear = frontCenter - rearCenter;
+        Vector3 frontToRear = front.point - rear.point;
         float run = Vector3.Dot(frontToRear, forward);
         if (run < 0.1f)
             return false;
 
         float rise = Vector3.Dot(frontToRear, up);
+        // A deep probe can see the grass below a ramp edge. Only use the height
+        // difference if either surface can account for it within leg travel.
+        Vector3 span = frontToRear - up * rise;
+        float frontRise = -Vector3.Dot(front.normal, span) / Mathf.Max(.01f, Vector3.Dot(front.normal, up));
+        float rearRise = -Vector3.Dot(rear.normal, span) / Mathf.Max(.01f, Vector3.Dot(rear.normal, up));
+        if (rise < Mathf.Min(frontRise, rearRise) - maxGroundCorrectionDistance ||
+            rise > Mathf.Max(frontRise, rearRise) + maxGroundCorrectionDistance)
+        {
+            var upper = rise > 0f ? front : rear;
+            slopeForward = (forward - up * (Vector3.Dot(upper.normal, forward) /
+                Mathf.Max(.01f, Vector3.Dot(upper.normal, up)))).normalized;
+            supportPoint = upper.point;
+            return true;
+        }
         slopeForward = (forward + up * (rise / run)).normalized;
-        supportPoint = (frontCenter + rearCenter) * 0.5f;
+        supportPoint = (front.point + rear.point) * 0.5f;
         return true;
     }
 
@@ -796,12 +806,13 @@ public sealed class HorseGroundFootIK : MonoBehaviour
     private Vector3 GetCharacterUp() => horse ? horse.transform.up : transform.up;
     private Vector3 GetCharacterForward() => horse ? horse.transform.forward : transform.forward;
 
-    private bool IsInAirState()
+    private bool SuppressGroundIK()
     {
         if (!horse || horse.stateMachine == null || horse.stateMachine.currentState == null)
             return false;
 
-        return horse.stateMachine.currentState == horse.jumpState ||
+        return horse.stateMachine.currentState == horse.deathState ||
+               horse.stateMachine.currentState == horse.jumpState ||
                horse.stateMachine.currentState == horse.airState;
     }
 
@@ -895,16 +906,30 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             state.backingLift = allowGroundIK ? Mathf.MoveTowards(state.backingLift, 0f, deltaTime) : 0f;
         float lift = Mathf.Max(turn.lift, state.backingLift);
         Vector3 travelHoof = animatedHoof + travelStep;
-        float launchWeight = 0f;
-        Vector3 launchPoint = default;
-        if (handoff && !backing && ActiveLocomotion)
+        float startSupport = 0f, startClearance = 0f, brakingLift = 0f;
+        if (handoff && !backing && anchorWeight <= 0f && ActiveLocomotion)
         {
-            launchWeight = locomotion.LaunchStep(index, horse, foot.FootTransform.position,
-                travelHoof, lift, deltaTime, out launchPoint, out float clearance);
-            lift = Mathf.Max(lift, clearance * launchWeight);
+            if (turnController.BrakingTurn && locomotion.ReadPlan(index).valid)
+                brakingLift = locomotion.BrakingLift(index, out startSupport);
+            else
+            {
+                startClearance = locomotion.StartLift(index, out startSupport);
+                // Walk can already be mid-swing while its first lift is still near zero.
+                // Keep the outgoing contact until the launch arc clears the ground.
+                if (lockWeight > 0f && horse.horizontalSpeed > .1f)
+                {
+                    float clearance = Mathf.SmoothStep(0f, 1f, startClearance / (.08f * horse.RigScale));
+                    startSupport = Mathf.Max(startSupport, lockWeight * (1f - clearance));
+                }
+            }
+            // Catch the outgoing hoof progressively as its swing descends.
+            startSupport *= 1f - Mathf.SmoothStep(0f, 1f, lift / (.08f * horse.RigScale));
         }
-        float startSupport = handoff && anchorWeight <= 0f && lift <= .001f && ActiveLocomotion
-            ? locomotion.StartSupport(index) : 0f;
+        // Finish the outgoing Walk arc even if the pivot starts on the other diagonal.
+        state.brakingClearance = handoff ? Mathf.MoveTowards(state.brakingClearance, brakingLift, deltaTime) : 0f;
+        startClearance = Mathf.Max(startClearance, state.brakingClearance);
+        // Keep the planar anchor, but only freeze the 3D contact once the hoof has landed.
+        if (state.brakingClearance > 0f) command.plantedBack = false;
         if (handoff)
         {
             // Locate the probe without advancing the transition before the terrain hit is known.
@@ -919,8 +944,6 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             step = travelStep + residual;
         }
         else step += travelStep;
-        if (launchWeight > 0f)
-            step = Vector3.Lerp(step, Vector3.ProjectOnPlane(launchPoint - animatedHoof, lockUp), launchWeight);
         probePosition += step;
         int poseVersion = foot.SampledPoseVersion;
         float sampleDeltaTime = poseVersion < 0 ? deltaTime :
@@ -1043,19 +1066,13 @@ public sealed class HorseGroundFootIK : MonoBehaviour
             command.turnOffset += residual;
             step = travelStep + residual;
         }
-        if (launchWeight > 0f)
-        {
-            command.turnOffset *= 1f - launchWeight;
-            turn.point = launchPoint;
-            anchorWeight = launchWeight;
-            step = Vector3.Lerp(step, Vector3.ProjectOnPlane(launchPoint - animatedHoof, lockUp), launchWeight);
-        }
         command.translation = translation;
         if (applyGroundCorrection && hasGroundSample)
         {
-            // A backing swing needs its clearance above the terrain even when Idle starts below it.
+            // The launch arc is a minimum clearance, not an additive lift over Walk.
             bool completingStep = turnController && turnController.BridgingBacking;
-            command.groundPoint = backing || completingStep || launchWeight > 0f ? sample.point + up * lift : sample.point;
+            float clearance = backing || completingStep ? Mathf.Max(lift, startClearance) : startClearance;
+            command.groundPoint = sample.point + up * clearance;
             command.groundNormal = sample.normal;
             // Keep the combined terrain correction within the existing distance budget.
             Vector3 planar = Vector3.ProjectOnPlane(state.groundCorrection, lockUp) * (1f - anchorWeight);

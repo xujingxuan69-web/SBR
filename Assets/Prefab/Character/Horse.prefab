@@ -1106,7 +1106,7 @@ MonoBehaviour:
   <maxTurnSpeed>k__BackingField: 150
   <minTurnSpeed>k__BackingField: 50
   stationaryTurnSpeed: 50
-  minJumpForceRate: 0.5
+  minJumpForceRate: 0.565
   airVelocitySharpness: 4
   groundVelocitySharpness: 15
   steepSlopeContactGraceTime: 0.12

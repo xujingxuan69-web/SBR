@@ -19,7 +19,7 @@ public class HorseAirState : HorseUnGroundedState
     {
         base.FixedUpdate();
 
-        if (player.InputReader.CheckJumpPressed())
+        if (stateMachine.currentState == this && player.InputReader.CheckJumpPressed())
         {
             stateMachine.ChangeState(player.jumpState);
             return;

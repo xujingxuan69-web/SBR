@@ -37,6 +37,15 @@ public class Horse : Entity
     private bool reversingSteering;
     private HorseLocomotionFootController footPlanner;
     private bool jumpVelocityPending;
+    private const float JumpLiftFraction = 0.25f;
+    private float remainingJumpLift;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private float appliedJumpLift;
+    internal string JumpLiftNotice { get; private set; }
+    internal float JumpLiftNoticeUntil { get; private set; }
+#endif
+    internal float VerticalSpeedBeforeSweep { get; private set; }
+    private bool airborneSweep;
     private Vector3 steepSlopeUphillDirection;
     private float lastSteepSlopeContactTime = float.NegativeInfinity;
     private float lastGroundContactTime = float.NegativeInfinity;
@@ -55,6 +64,7 @@ public class Horse : Entity
 
     public HorseGroundedState groundedState { get; private set; }
     public HorseJumpState jumpState { get; private set; }
+    public HorseState deathState { get; private set; }
     public HorseAirState airState { get; private set; }
     #endregion
 
@@ -74,6 +84,7 @@ public class Horse : Entity
 
         groundedState = new HorseGroundedState(this, stateMachine, "Grounded");
         jumpState = new HorseJumpState(this, stateMachine, "Air");
+        deathState = new HorseState(this, stateMachine, "Death");
         airState = new HorseAirState(this, stateMachine, "Air");
     }
 
@@ -83,10 +94,37 @@ public class Horse : Entity
         stateMachine.Initialize(groundedState);
     }
 
+    // Resolve landing damage after KCC contact and before buffered jumps.
+    internal event System.Action BeforeStateTick;
+
     protected override void FixedUpdate()
     {
+        BeforeStateTick?.Invoke();
         stateMachine.currentState.FixedUpdate();
         base.FixedUpdate();
+    }
+
+    internal void StopForRaceReset(bool dead)
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        JumpLiftNoticeUntil = 0f;
+#endif
+        InputReader.enabled = false;
+        jumpVelocityPending = false;
+        remainingJumpLift = 0f;
+        SetTurnInput(0);
+        SetHorizontalSpeedAs(0);
+        kcc.BaseVelocity = Vector3.zero;
+        ResetVerticalSpeed();
+        var next = dead ? deathState : (HorseState)groundedState;
+        if (stateMachine.currentState != next)
+            stateMachine.ChangeState(next);
+        if (!dead)
+        {
+            anim.SetFloat("GroundSpeed", 0f);
+            anim.Play("Base Layer.Ground", 0, 0f);
+            InputReader.enabled = true;
+        }
     }
 
     public override void SetJumpToVerticalSpeed()
@@ -232,12 +270,20 @@ public class Horse : Entity
     {
         var grounding = kcc.GroundingStatus;
         bool justJumped = jumpVelocityPending;
+        airborneSweep = justJumped || !grounding.IsStableOnGround;
+        if (!airborneSweep)
+            remainingJumpLift = 0f;
         bool blockedBySteepSlope = !justJumped && IsBlockedBySteepSlope;
 
         if (justJumped)
         {
             currentVelocity = transform.forward * horizontalSpeed;
             currentVelocity.y = verticalSpeed;
+            remainingJumpLift = Mathf.Max(0f, verticalSpeed) * JumpLiftFraction;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            appliedJumpLift = 0f;
+            JumpLiftNoticeUntil = 0f;
+#endif
             jumpVelocityPending = false;
         }
 
@@ -306,6 +352,41 @@ public class Horse : Entity
         // Scale only the horse's gravity with its launch velocity to preserve airtime.
         currentVelocity += Physics.gravity * (RigScale * deltaTime);
         verticalSpeed = currentVelocity.y;
+        VerticalSpeedBeforeSweep = Vector3.Dot(currentVelocity, kcc.CharacterUp);
+    }
+
+    public override void AfterCharacterUpdate(float deltaTime)
+    {
+        base.AfterCharacterUpdate(deltaTime);
+        if (!airborneSweep)
+            return;
+
+        // Only rising jumps can turn a collision into lift. A fall may still be cushioned.
+        Vector3 up = kcc.CharacterUp;
+        float before = VerticalSpeedBeforeSweep;
+        float after = Vector3.Dot(kcc.BaseVelocity, up);
+        if (before <= 0f)
+            remainingJumpLift = 0f;
+
+        float extra = after - Mathf.Max(0f, before);
+        if (extra > 0f)
+        {
+            float allowed = Mathf.Min(extra, remainingJumpLift);
+            remainingJumpLift -= allowed;
+            kcc.BaseVelocity -= up * (extra - allowed);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (allowed > 0f)
+            {
+                appliedJumpLift += allowed;
+                JumpLiftNotice = $"借力成功   本次跳跃累计 +{appliedJumpLift:0.###} m/s";
+                JumpLiftNoticeUntil = Time.time + 2f;
+                Debug.Log($"[HorseJumpLift] t={Time.fixedTime:F3} pos={kcc.TransientPosition:F2} " +
+                    $"before={before:F3} after={Vector3.Dot(kcc.BaseVelocity, up):F3} " +
+                    $"gain={allowed:F4} total={appliedJumpLift:F4} remaining={remainingJumpLift:F4}", this);
+            }
+#endif
+        }
+        verticalSpeed = kcc.BaseVelocity.y;
     }
     #endregion
 

@@ -51,71 +51,35 @@ public sealed class HorseLocomotionFootController : MonoBehaviour
     internal bool HasDiagonalPlan => backing;
     private float forwardTime = float.PositiveInfinity;
 
-    private struct LaunchFoot
+    // Idle dilutes Walk's swing. Restore clearance on the same animation
+    // phase, without scheduling another step or predicting a second landing.
+    internal float StartLift(int index, out float supportWeight)
     {
-        public int sequence;
-        public Vector3 start, localRest, landing;
-        public float next, duration, incomingLift, release;
-    }
-    private readonly LaunchFoot[] launch = new LaunchFoot[4];
-    private float firstStrike;
-    private bool leavingTurn;
-    private int launchSequence;
-    private float launchAcceleration, previousForwardSpeed;
+        supportWeight = 0f;
+        if (!contacts || forwardTime <= 0f || forwardTime >= contacts.walk.cycleDuration ||
+            contacts.walkSupport?.Length != 4) return 0f;
 
-    // One swing per hoof. Use Walk's strike order without restarting the Animator.
-    internal float LaunchStep(int index, Horse horse, Vector3 actual, Vector3 animated,
-        float lift, float dt, out Vector3 point, out float clearance)
-    {
-        point = actual;
-        clearance = 0f;
-        if (forwardTime <= 0f || forwardTime >= 1.2f || dt <= 0f || launchSequence == 0 ||
-            !contacts || contacts.walkSupport?.Length != 4) return 0f;
-        ref LaunchFoot foot = ref launch[index];
-        if (foot.sequence != launchSequence)
-        {
-            float phase = Mathf.Repeat(contacts.walkSupport[index].strikePhase - firstStrike, 1f);
-            bool airborne = lift > .005f;
-            foot = new LaunchFoot {
-                sequence = launchSequence, start = actual, landing = animated, incomingLift = lift,
-                localRest = horse.transform.InverseTransformPoint(animated),
-                next = airborne ? 0f : leavingTurn ? .14f + (index < 2 ? .08f : 0f) : phase * .54f,
-                duration = airborne ? .38f : .42f
-            };
-        }
-        float elapsed = forwardTime - foot.next;
-        if (elapsed <= 0f) { point = foot.start; return 1f; }
-        float t = Mathf.Clamp01(elapsed / foot.duration);
-        float travel = BackingTravel(t);
-        if (t < .9f)
-        {
-            float remaining = foot.duration - elapsed;
-            float speed = horse.horizontalSpeed;
-            float lead = Mathf.Min(.32f * rigScale, (speed + launchAcceleration * remaining) * .11f);
-            float distance = speed * remaining + .5f * launchAcceleration * remaining * remaining;
-            Vector3 goal = horse.transform.TransformPoint(foot.localRest)
-                         + horse.transform.forward * (distance + lead);
-            float track = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f, .9f, t));
-            foot.landing = Vector3.Lerp(foot.landing, goal, track);
-        }
-        point = Vector3.Lerp(foot.start, foot.landing, travel);
-        clearance = foot.incomingLift > .005f
-            ? foot.incomingLift * (1f - travel)
-            : .14f * rigScale * BackingArc(t, 0f);
-        // Release once, starting in late swing if Walk is already lifting this hoof.
-        if (t >= .7f && foot.release == 0f)
-            foot.release = foot.incomingLift > .005f ? foot.duration + .18f
-                : Mathf.Lerp(.7f, 1.15f, contacts.walk.Sample(index, Phase)) * foot.duration;
-        if (foot.release == 0f) return 1f;
-        return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(foot.release, foot.release + .36f, elapsed));
+        var support = contacts.walkSupport[index];
+        float flight = 1f - support.stanceSeconds / contacts.walk.cycleDuration;
+        float remaining = Mathf.Repeat(support.strikePhase - Phase, 1f);
+        float fade = 1f - Mathf.SmoothStep(0f, 1f, forwardTime / contacts.walk.cycleDuration);
+        float swing = flight > 0f && remaining < flight ? BackingArc(1f - remaining / flight, 0f) : 0f;
+        float planted = 1f - Mathf.SmoothStep(0f, 1f, swing * 2f);
+        supportWeight = Mathf.Max(contacts.walk.Sample(index, Phase), planted)
+                      * Mathf.SmoothStep(0f, 1f, fade * 3f);
+        return .20f * rigScale * Mathf.Sqrt(fade) * swing * Mathf.SmoothStep(0f, 1f, forwardTime / .24f);
     }
 
-    internal float StartSupport(int index)
+    // Keep Walk's existing swing phase as its weight falls during a turning stop.
+    internal float BrakingLift(int index, out float supportWeight)
     {
-        if (forwardTime <= 0f || !contacts) return 0f;
-        if (forwardTime >= contacts.walk.cycleDuration) return 0f;
-        return contacts.walk.Sample(index, Phase) * (1f - Mathf.Clamp01(RunWeight));
+        var plan = plans[index];
+        float weight = Mathf.SmoothStep(0f, 1f, 1f - WalkWeight - RunWeight);
+        float swing = plan.planted ? 0f : BackingArc(plan.progress, 0f);
+        supportWeight = weight * (1f - Mathf.SmoothStep(0f, 1f, swing * 2f));
+        return .20f * rigScale * weight * swing;
     }
+
     internal Vector3 BackingLanding(int index) => landings[index];
     internal StepPlan ReadPlan(int index) => plans[index];
 
@@ -277,7 +241,11 @@ public sealed class HorseLocomotionFootController : MonoBehaviour
         Vector3 velocity = horse.kcc ? transform.InverseTransformDirection(horse.kcc.Velocity)
             : Vector3.forward * horse.horizontalSpeed;
         velocity.y = 0f;
-        if (pivot) velocity = Vector3.zero;
+        if (pivot)
+        {
+            // Predict half the current speed while braking, full travel on a renewed W press.
+            velocity = Vector3.forward * (Mathf.Max(0f, horse.horizontalSpeed) * (ground.ActiveTurn.BrakingTurn ? .5f : 1f));
+        }
         float yaw = horse.TurnYawRate * Mathf.Deg2Rad;
         // Budget the full walk span even at low speed. Shortening it here feeds a
         // reduced speed limit back into an even shorter available stride.
@@ -374,7 +342,10 @@ public sealed class HorseLocomotionFootController : MonoBehaviour
         else beatProgress += dt / beat;
 
         int departing = -1;
-        if (beatProgress >= 1f && (!backing ||
+        // Finish airborne hooves across a brief steering gap without starting a flat step.
+        if (pivot && Mathf.Abs(horse.StationaryYawRate) < .01f)
+            beatProgress = Mathf.Min(beatProgress, 1f);
+        else if (beatProgress >= 1f && (!backing ||
             (plans[0].planted && plans[1].planted && (plans[3 - nextDiagonal].planted || plans[3 - nextDiagonal].earlyLift))))
         {
             landingBeat = 0f;
@@ -603,10 +574,9 @@ public sealed class HorseLocomotionFootController : MonoBehaviour
         if (!allowed || !horse || !horse.IsStableGrounded) forwardTime = float.PositiveInfinity;
         else if (horse.horizontalSpeed <= .1f) forwardTime = 0f;
         else forwardTime += dt;
-        float speedNow = horse ? Mathf.Max(0f, horse.horizontalSpeed) : 0f;
-        launchAcceleration = dt > 0f ? Mathf.Clamp((speedNow - previousForwardSpeed) / dt, 0f, 6f) : 0f;
-        previousForwardSpeed = speedNow;
         bool pivot = ground.ActiveTurn && ground.ActiveTurn.DiagonalPivot;
+        // A pivot supersedes the old Walk launch. Do not resume its stale swing on release.
+        if (pivot) forwardTime = 0f;
         // AdvanceTurn has already checked the animator for an in-place pivot this pose.
         AnimatorStateInfo state = default;
         if (!allowed || !horse || !horse.IsStableGrounded || dt <= 0f ||
@@ -644,30 +614,14 @@ public sealed class HorseLocomotionFootController : MonoBehaviour
         float period = state.length / animator.speed;
         if (!(period > 0f) || float.IsInfinity(period)) { forwardTime = float.PositiveInfinity; ResetContacts(); return; }
         Phase = Mathf.Repeat(state.normalizedTime + dt / period, 1f);
-        if (forwardTime > 0f && forwardTime <= dt)
+        if (gait < 0.001f)
         {
-            launchSequence++;
-            leavingTurn = false;
-            float nearest = float.PositiveInfinity;
-            float highest = .005f;
-            for (int i = 0; i < 4; i++)
-            {
-                float strike = contacts.walkSupport[i].strikePhase;
-                float delay = Mathf.Repeat(strike - Phase, 1f);
-                if (delay < nearest && highest <= .005f)
-                {
-                    nearest = delay;
-                    firstStrike = strike;
-                }
-                if (!ground.ActiveTurn) continue;
-                ground.ActiveTurn.GetStep(i, Vector3.zero, Vector3.up, out var outgoing, out _);
-                if (outgoing.lift <= highest) continue;
-                highest = outgoing.lift;
-                leavingTurn = true;
-                firstStrike = strike;
-            }
+            // The first forward sample can still be entirely Idle. Keep its phase.
+            float launchPhase = Phase;
+            ResetContacts();
+            if (forwardTime > 0f && forwardTime < contacts.walk.cycleDuration) Phase = launchPhase;
+            return;
         }
-        if (gait < 0.001f) { ResetContacts(); return; }
         // Keep sampling each hoof's current phase while the turn correction fades.
         bool steering = Mathf.Abs(horse.TurnYawRate) >= 0.001f;
         if (steering || PlannedYawRate != 0f)

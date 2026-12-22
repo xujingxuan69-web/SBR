@@ -62,9 +62,10 @@ public sealed class HorseTurnFootController : MonoBehaviour
     private readonly TurnFoot[] turnFeet = new TurnFoot[4];
     private float turnWeight;
     internal float DriftLimit => Mathf.Max(0.01f, turnStepMaxDrift);
-    private float previousSpeed;
+    private float previousSpeed, pivotPause;
     internal bool TargetStationary { get; private set; }
     internal bool DiagonalPivot { get; private set; }
+    internal bool BrakingTurn { get; private set; }
     private bool finishingBacking;
     private int settledDiagonals;
     internal bool FinishingBacking => finishingBacking;
@@ -96,8 +97,8 @@ public sealed class HorseTurnFootController : MonoBehaviour
             {
                 point = plan.planted ? groundIK.BackingTakeoff(i, feet[i], plan.point) : plan.point,
                 heading = plan.heading, localForward = plan.localForward,
-                landing = plan.earlyLift ? plan.point :
-                    plan.progress >= 0.65f ? travel.BackingLanding(i) : feet[i].SampledFootPosition,
+                // Keep the outgoing swing trajectory through the motor's zero-speed interval.
+                landing = plan.earlyLift ? plan.point : travel.BackingLanding(i),
                 landingHeading = plan.heading,
                 swinging = !plan.planted, duration = duration, elapsed = plan.progress * duration,
                 backingSwing = !plan.planted, peakShift = plan.peakShift,
@@ -215,7 +216,8 @@ public sealed class HorseTurnFootController : MonoBehaviour
     }
     private struct LiftExit
     {
-        public float time, duration, start, height;
+        public float time, duration, start, height, peakShift;
+        public bool diagonal;
     }
     private readonly LiftExit[] exits = new LiftExit[4];
 
@@ -232,6 +234,8 @@ public sealed class HorseTurnFootController : MonoBehaviour
                 float remaining = foot.duration - foot.elapsed;
                 exit.duration = Mathf.Min(remaining, 2f * turnStepExitTime);
                 exit.start = foot.elapsed / foot.duration;
+                exit.diagonal = foot.backingSwing;
+                exit.peakShift = foot.peakShift;
                 exit.height = foot.peakLift * HandoffWeight(turnWeight, true, foot.lift, foot.peakLift);
             }
             exit.time += dt;
@@ -302,7 +306,9 @@ public sealed class HorseTurnFootController : MonoBehaviour
             if (exit.time < exit.duration)
             {
                 float phase = Mathf.Lerp(exit.start, 1f, exit.time / exit.duration);
-                float height = LiftCurve(index, phase);
+                float height = exit.diagonal
+                    ? HorseLocomotionFootController.BackingArc(phase, exit.peakShift)
+                    : LiftCurve(index, phase);
                 turn.lift = Mathf.Max(turn.lift, height * exit.height);
             }
         }
@@ -323,7 +329,8 @@ public sealed class HorseTurnFootController : MonoBehaviour
     {
         rigScale = horse ? horse.RigScale : 1f;
         bool wasTurning = TargetStationary;
-        DiagonalPivot = TargetStationary = FinishingTurn = ReadyForBacking = false;
+        bool wasPivoting = DiagonalPivot;
+        BrakingTurn = DiagonalPivot = TargetStationary = FinishingTurn = ReadyForBacking = false;
         groundIK = source;
         feet = readers;
         if (!allowGroundIK || !horse || !horse.IsStableGrounded || feet.Length < 4)
@@ -347,7 +354,21 @@ public sealed class HorseTurnFootController : MonoBehaviour
         bool steering = Mathf.Abs(horse.TurnYawRate) > 0.01f;
         var travel = source.ActiveLocomotion;
         // Keep one diagonal clock through reverse <-> pivot, including the zero-yaw tick.
-        DiagonalPivot = !horse.IsMoving && Mathf.Abs(horse.StationaryYawRate) > .01f &&
+        BrakingTurn = horse.horizontalSpeed > .1f && speedDrop > 0f &&
+            horse.StationaryYawRate * horse.TurnYawRate > 0f;
+        // Start the pivot during the last quarter second, while Walk fades into Idle.
+        bool approachingStop = BrakingTurn && speed < 1.5f * rigScale &&
+            speed * dt <= speedDrop * .24f;
+        // Separate entry and exit speeds. A short gap between A and D should not
+        // discard the current diagonal and start a second step on the next tick.
+        bool pivotInput = Mathf.Abs(horse.StationaryYawRate) > .01f;
+        pivotPause = pivotInput || !wasPivoting ? 0f : pivotPause + dt;
+        // Once forward travel starts, let Walk inherit the diagonal immediately.
+        // Only braking may retain a pivot above the stationary speed threshold.
+        bool keepPivot = wasPivoting && horse.horizontalSpeed >= 0f &&
+            (!horse.IsMoving || speedDrop > 0f) &&
+            speed < 1.5f * rigScale && (pivotInput || pivotPause < turnStepExitTime);
+        DiagonalPivot = (keepPivot || (pivotInput && (!horse.IsMoving || approachingStop))) &&
             travel && travel.TryGroundState(horse.anim, out _);
         if (DiagonalPivot && turnWeight <= 0f)
         {
