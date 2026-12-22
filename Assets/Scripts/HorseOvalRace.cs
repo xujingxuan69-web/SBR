@@ -655,13 +655,13 @@ public sealed class HorseOvalRace : MonoBehaviour
 
     static Rect FlagHit(Vector2 at) => new Rect(at.x-12,at.y-23,32,35);
 
-    void DrawRadar(Rect rect,Vector2 focus,float zoom,float angle)
+    void DrawRadar(Rect rect,Vector2 focus,float zoom,float angle,bool fullMap)
     {
         if(Event.current.type!=EventType.Repaint) return;
         float a=angle*Mathf.Deg2Rad;
         float cos=Mathf.Cos(a), sin=Mathf.Sin(a);
         radar.SetVector("_View",new Vector4(focus.x,focus.y,cos/zoom,sin/zoom));
-        radar.SetVector("_Viewport",new Vector4(rect.width,rect.height,mapOpen?1:0,0));
+        radar.SetVector("_Viewport",new Vector4(rect.width,rect.height,fullMap?1:0,0));
         Vector2 finishDelta=(new Vector2(0,finish)-focus)*zoom;
         radar.SetVector("_Course",new Vector4(cos*finishDelta.x-sin*finishDelta.y,
             sin*finishDelta.x+cos*finishDelta.y,0,zoom));
@@ -673,12 +673,12 @@ public sealed class HorseOvalRace : MonoBehaviour
         }
         radar.SetInt("_Count",count);
         radar.SetVectorArray("_Markers",markers);
-        if(mapOpen)
+        if(fullMap)
         {
             Vector3 dir=horse.transform.forward;
             radar.SetVector("_Heading",new Vector4(dir.x,dir.z,0,0).normalized);
         }
-        Graphics.DrawTexture(rect,mapOpen?paper:Texture2D.whiteTexture,radar);
+        Graphics.DrawTexture(rect,fullMap?paper:Texture2D.whiteTexture,radar);
     }
 
     static Texture2D MakeFinishMarker()
@@ -815,53 +815,60 @@ public sealed class HorseOvalRace : MonoBehaviour
         GUI.matrix=matrix;
     }
 
-    void DrawMap(float width,float height,Vector3 pos,GUIStyle style)
+    void DrawHeading(float width,GUIStyle style)
+    {
+        if(Event.current.type!=EventType.Repaint) return;
+        float yaw=horse.transform.eulerAngles.y;
+        style.alignment=TextAnchor.MiddleCenter;
+        style.fontSize=16;
+        // Keep the graduations continuous through north.
+        var shadow=new Color(0,0,0,.72f);
+        Fill(new Rect(width/2-151,49,302,1),shadow);
+        int first=Mathf.CeilToInt((yaw-67)/5);
+        int last=Mathf.FloorToInt((yaw+67)/5);
+        for(int step=first;step<=last;step++)
+        {
+            float delta=step*5-yaw;
+            float tickX=width/2+delta*2.25f;
+            bool major=step%9==0;
+            float length=major?12:step%3==0?8:4;
+            float thickness=major?2:1;
+            var color=Color.white;
+            color.a*=Mathf.Clamp01((67-Mathf.Abs(delta))/10);
+            var shade=shadow;
+            shade.a*=color.a;
+            Fill(new Rect(tickX-thickness/2,49,thickness+1,length+1),shade);
+            Fill(new Rect(tickX-thickness/2,48,thickness,length),color);
+            if(!major) continue;
+            string heading=Directions[(step/9+8)%8];
+            style.normal.textColor=shade;
+            HudLabel(new Rect(tickX-21,23,44,26),heading,style);
+            style.normal.textColor=color;
+            HudLabel(new Rect(tickX-22,22,44,26),heading,style);
+        }
+        Fill(new Rect(width/2-151,48,302,1),Color.white);
+        Fill(new Rect(width/2-2,62,4,9),shadow);
+        Fill(new Rect(width/2-1,62,2,8),Gold);
+    }
+
+    void DrawMap(float width,float height,Vector3 pos,GUIStyle style,bool fullMap)
     {
         float yaw=horse.transform.eulerAngles.y;
-        bool overview=mapOpen || mapMode==MapMode.Overview;
-        bool rotate=!mapOpen && mapMode==MapMode.HeadingUp;
+        bool overview=fullMap || mapMode==MapMode.Overview;
+        bool rotate=!fullMap && mapMode==MapMode.HeadingUp;
         var brown=new Color(.24f,.13f,.07f);
         style.alignment=TextAnchor.MiddleCenter;
         style.fontSize=16;
-        if(!mapOpen && Event.current.type==EventType.Repaint)
-        {
-            // Keep the graduations continuous through north.
-            var shadow=new Color(0,0,0,.72f);
-            Fill(new Rect(width/2-151,49,302,1),shadow);
-            int first=Mathf.CeilToInt((yaw-67)/5);
-            int last=Mathf.FloorToInt((yaw+67)/5);
-            for(int step=first;step<=last;step++)
-            {
-                float delta=step*5-yaw;
-                float tickX=width/2+delta*2.25f;
-                bool major=step%9==0;
-                float length=major?12:step%3==0?8:4;
-                float thickness=major?2:1;
-                var color=Color.white;
-                color.a*=Mathf.Clamp01((67-Mathf.Abs(delta))/10);
-                var shade=shadow;
-                shade.a*=color.a;
-                Fill(new Rect(tickX-thickness/2,49,thickness+1,length+1),shade);
-                Fill(new Rect(tickX-thickness/2,48,thickness,length),color);
-                if(!major) continue;
-                string heading=Directions[(step/9+8)%8];
-                style.normal.textColor=shade;
-                HudLabel(new Rect(tickX-21,23,44,26),heading,style);
-                style.normal.textColor=color;
-                HudLabel(new Rect(tickX-22,22,44,26),heading,style);
-            }
-            Fill(new Rect(width/2-151,48,302,1),Color.white);
-            Fill(new Rect(width/2-2,62,4,9),shadow);
-            Fill(new Rect(width/2-1,62,2,8),Gold);
-        }
         bool left=mapCorner==Corner.TopLeft || mapCorner==Corner.BottomLeft;
         bool atTop=mapCorner==Corner.TopLeft || mapCorner==Corner.TopRight;
-        float w=mapOpen?1024:mapDiameter, h=mapOpen?600:mapDiameter;
-        float x=mapOpen?width/2:left?28+w/2:width-28-w/2;
-        float y=mapOpen?height/2:atTop?46+h/2:height-46-h/2;
-        if(mapOpen)
+        // Leave room for the live HUD without changing the track's aspect ratio.
+        float gutter=Mathf.Max(270,mapDiameter+50);
+        float w=fullMap?Mathf.Min(1024,width-2*gutter):mapDiameter;
+        float h=fullMap?Mathf.Min(600,height-160):mapDiameter;
+        float x=fullMap?width/2:left?28+w/2:width-28-w/2;
+        float y=fullMap?height/2:atTop?46+h/2:height-46-h/2;
+        if(fullMap)
         {
-            Fill(new Rect(0,0,width,height),new Color(0,0,0,.68f));
             for(int sign=-1;sign<=1;sign+=2)
             {
                 float edge=x+sign*w/2;
@@ -869,20 +876,20 @@ public sealed class HorseOvalRace : MonoBehaviour
                 GUI.DrawTexture(new Rect(edge-11,y-h/2-10,22,h+20),paper);
             }
         }
-        style.normal.textColor=mapOpen?brown:Color.white;
+        style.normal.textColor=fullMap?brown:Color.white;
         var matrix=GUI.matrix;
         var viewport=new Rect(x-w/2,y-h/2,w,h);
         var center=new Vector2(w/2,h/2);
         const float span=Oval.North-Oval.South+2*(Oval.Radius+Oval.HalfWidth);
         float fit=mapDiameter*.824f/span;
-        float zoom=mapOpen?(h-74)/span:overview?fit:fit*Mathf.Pow(8,mapZoom);
+        float zoom=fullMap?(h-74)/span:overview?fit:fit*Mathf.Pow(8,mapZoom);
         Vector2 rider=new Vector2(pos.x,pos.z);
         Vector2 focus=new Vector2(-Oval.Radius,(Oval.South+Oval.North)/2);
         if(!overview) focus=rider+Vector2.ClampMagnitude(focus-rider,mapDiameter*.412f/zoom*Mathf.Clamp01(1-mapZoom*2));
         Vector2 Map(float east,float north)=>center+new Vector2(east-focus.x,focus.y-north)*zoom;
         Vector2 startBadge=Map(0,0)+new Vector2(78,-20);
         Vector2 finishBadge=Map(0,finish);
-        if(mapOpen && Event.current.type==EventType.Repaint)
+        if(fullMap && Event.current.type==EventType.Repaint)
         {
             Vector4 hover=Vector4.zero;
             if(GUI.enabled)
@@ -912,8 +919,8 @@ public sealed class HorseOvalRace : MonoBehaviour
             }
             radar.SetVector("_Hover",hover);
         }
-        DrawRadar(viewport,focus,zoom,rotate?yaw:0);
-        if(mapOpen)
+        DrawRadar(viewport,focus,zoom,rotate?yaw:0,fullMap);
+        if(fullMap)
         {
             foreach(var ramp in Drops)
             {
@@ -929,7 +936,7 @@ public sealed class HorseOvalRace : MonoBehaviour
         Vector2 player=viewport.center+offset;
         Vector3 forward=horse.transform.forward;
         float angle=rotate ? 0 : Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg;
-        if(mapOpen)
+        if(fullMap)
         {
             var startPoint=Map(0,0)+viewport.position;
             float elbow=startPoint.x+42;
@@ -948,9 +955,10 @@ public sealed class HorseOvalRace : MonoBehaviour
             HudLabel(new Rect(key-14,viewport.y+38,260,42),"椭圆赛马场",style,atlas:true);
             Fill(new Rect(key-12,viewport.y+86,165,2),brown);
             style.fontSize=17;
-            DrawLegend(new Rect(key-14,viewport.y+108,165,viewport.height-154),style,brown);
+            DrawLegend(new Rect(key-14,viewport.y+108,Mathf.Min(165,w/2-148),viewport.height-154),style,brown);
             style.alignment=TextAnchor.MiddleCenter;
-            var close=new Rect(viewport.xMax-214,foot-85,170,44);
+            // On narrow sheets the lower-right corner contains the finish marker.
+            var close=new Rect(viewport.xMax-200,w<640?viewport.center.y+36:foot-72,170,44);
 
             void Keycap(float offset,float size,string keyName)
             {
@@ -972,7 +980,7 @@ public sealed class HorseOvalRace : MonoBehaviour
         GUI.matrix=matrix*Matrix4x4.Translate(player)*Matrix4x4.Rotate(Quaternion.Euler(0,0,angle));
         GUI.DrawTexture(new Rect(-11,-21,22,34),playerMarker);
         GUI.matrix=matrix;
-        if(mapOpen && racing)
+        if(fullMap && racing)
         {
             for(int i=0;i<posts.Length;i++)
             {
@@ -982,7 +990,7 @@ public sealed class HorseOvalRace : MonoBehaviour
                 if(GUI.Button(target,GUIContent.none,GUIStyle.none)) Travel(i);
             }
         }
-        if(!mapOpen) return;
+        if(!fullMap) return;
         style.fontSize=17;
         style.normal.textColor=brown;
         var compass=new Vector2(viewport.xMax-104,viewport.y+104);
@@ -1274,19 +1282,14 @@ public sealed class HorseOvalRace : MonoBehaviour
         HudLabel(new Rect(bar.x,bar.y+1,bar.width,bar.height),hp,style);
         style.normal.textColor=Color.white;
         HudLabel(bar,hp,style);
-        if(!mapOpen) DrawKeyHints(scale,style);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if(!mapOpen && Time.time<horse.JumpLiftNoticeUntil)
+        DrawKeyHints(scale,style);
+        DrawHeading(width,style);
+        DrawMap(width,height,pos,style,fullMap:false);
+        if(mapOpen)
         {
-            var liftBox=new Rect(width/2-190,168,380,40);
-            Fill(liftBox,ink);
-            style.fontSize=19;
-            style.alignment=TextAnchor.MiddleCenter;
-            style.normal.textColor=Mint;
-            HudLabel(liftBox,horse.JumpLiftNotice,style);
+            Fill(new Rect(0,0,width,height),new Color(0,0,0,.68f));
+            DrawMap(width,height,pos,style,fullMap:true);
         }
-#endif
-        DrawMap(width,height,pos,style);
         GUI.matrix=Matrix4x4.identity;
     }
 

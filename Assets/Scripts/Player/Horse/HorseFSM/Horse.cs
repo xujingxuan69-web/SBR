@@ -41,8 +41,6 @@ public class Horse : Entity
     private float remainingJumpLift;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private float appliedJumpLift;
-    internal string JumpLiftNotice { get; private set; }
-    internal float JumpLiftNoticeUntil { get; private set; }
 #endif
     internal float VerticalSpeedBeforeSweep { get; private set; }
     private bool airborneSweep;
@@ -106,9 +104,6 @@ public class Horse : Entity
 
     internal void StopForRaceReset(bool dead)
     {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        JumpLiftNoticeUntil = 0f;
-#endif
         InputReader.enabled = false;
         jumpVelocityPending = false;
         remainingJumpLift = 0f;
@@ -282,7 +277,6 @@ public class Horse : Entity
             remainingJumpLift = Mathf.Max(0f, verticalSpeed) * JumpLiftFraction;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             appliedJumpLift = 0f;
-            JumpLiftNoticeUntil = 0f;
 #endif
             jumpVelocityPending = false;
         }
@@ -378,8 +372,6 @@ public class Horse : Entity
             if (allowed > 0f)
             {
                 appliedJumpLift += allowed;
-                JumpLiftNotice = $"借力成功   本次跳跃累计 +{appliedJumpLift:0.###} m/s";
-                JumpLiftNoticeUntil = Time.time + 2f;
                 Debug.Log($"[HorseJumpLift] t={Time.fixedTime:F3} pos={kcc.TransientPosition:F2} " +
                     $"before={before:F3} after={Vector3.Dot(kcc.BaseVelocity, up):F3} " +
                     $"gain={allowed:F4} total={appliedJumpLift:F4} remaining={remainingJumpLift:F4}", this);
