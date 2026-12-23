@@ -18,6 +18,7 @@ public sealed class HorseTailWind : MonoBehaviour
     Vector3[] restForces;
     Vector3 wind;
     Vector3 lastPosition;
+    Vector3 lastDockOffset;
     bool tracking;
     float phase;
 
@@ -36,6 +37,9 @@ public sealed class HorseTailWind : MonoBehaviour
         // KCC restores the visible root to InitialTickPosition before SpringManager runs.
         Vector3 position = horse.transform.position;
         Vector3 delta = tracking ? position - lastPosition : Vector3.zero;
+        Vector3 dockOffset = bones.Length>0 ? bones[0].transform.position-position : Vector3.zero;
+        Vector3 dockDelta = tracking ? Vector3.ProjectOnPlane(dockOffset-lastDockOffset,Vector3.up) : Vector3.zero;
+        lastDockOffset = dockOffset;
         lastPosition = position;
         tracking = true;
         bool warped = delta.sqrMagnitude > 4f;
@@ -49,6 +53,8 @@ public sealed class HorseTailWind : MonoBehaviour
         float speed = Mathf.Clamp01(wind.magnitude / Mathf.Max(.01f, horse.InitialRunSpeed));
         // Bring the dock up during a run, before the horse reaches top speed.
         float carry = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .85f, speed));
+        // The dock also travels sideways around the motor pivot when steering.
+        shift += dockDelta * (warped ? 1f : motionCompensation * carry);
         float pressure = speed * speed;
         Vector3 back = wind.normalized;
         Vector3 side = Vector3.Cross(back, Vector3.up);

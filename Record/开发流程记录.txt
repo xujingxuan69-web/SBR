@@ -1,3 +1,18 @@
+2026/12/23 优化UI，开发玩法
+需要声明的内容：
+①思源宋体的使用声明；
+②Sketchfab的马匹模型作者SleepyPineapple的许可
+
+CC Attribution https://creativecommons.org/licenses/by/4.0/
+
+https://sketchfab.com/3d-models/horse-e9f1f7d5684c4e8881eb24a1d57e71b3
+
+③Sketchfab的检查点模型及动画作者blackmaas的许可
+
+CC Attribution https://creativecommons.org/licenses/by/4.0/
+
+https://sketchfab.com/3d-models/whammyco-checkered-flag-793606a5e44741a9a9635901e1f4b406
+
 2026/12/22 添加骑手，优化动画模型，把跳跃的kcc分量bug做成游戏机制保留
 
 2026/12/20 优化运动效果，测试检查点

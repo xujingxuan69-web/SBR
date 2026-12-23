@@ -37,6 +37,10 @@ public class Horse : Entity
     private bool reversingSteering;
     private HorseLocomotionFootController footPlanner;
     private bool jumpVelocityPending;
+    private const float RejumpRecovery = 0.5f;
+    private const float MaxRejumpLoss = 0.15f;
+    private float stableAfterJump = RejumpRecovery;
+    private bool landedAfterJump;
     private const float JumpLiftFraction = 0.25f;
     private float remainingJumpLift;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -105,6 +109,8 @@ public class Horse : Entity
     internal void StopForRaceReset(bool dead)
     {
         InputReader.enabled = false;
+        stableAfterJump = RejumpRecovery;
+        landedAfterJump = false;
         jumpVelocityPending = false;
         remainingJumpLift = 0f;
         SetTurnInput(0);
@@ -126,6 +132,14 @@ public class Horse : Entity
     {
         float verticalSpeedRate = Mathf.Clamp(horizontalSpeed / GetAttributeValue(attributeSystem.SpeedForwardMaxLimit), minJumpForceRate, 1);
         verticalSpeed = GetAttributeValue(attributeSystem.JumpForce) * verticalSpeedRate;
+        // Compute launch height at the incoming speed, then pay the horizontal cost once.
+        if (stableAfterJump < RejumpRecovery)
+        {
+            float loss = Mathf.SmoothStep(MaxRejumpLoss, 0f, stableAfterJump / RejumpRecovery);
+            horizontalSpeed *= 1f - loss;
+        }
+        stableAfterJump = 0f;
+        landedAfterJump = false;
         jumpVelocityPending = true;
     }
 
@@ -175,6 +189,23 @@ public class Horse : Entity
     public override void PostGroundingUpdate(float deltaTime)
     {
         base.PostGroundingUpdate(deltaTime);
+
+        if (!jumpVelocityPending && stableAfterJump < RejumpRecovery)
+        {
+            if (IsStableGrounded)
+            {
+                // A buffered jump on the first contact has spent zero time on the ground.
+                if (landedAfterJump && kcc.LastGroundingStatus.IsStableOnGround)
+                    stableAfterJump = Mathf.Min(RejumpRecovery, stableAfterJump + deltaTime);
+                landedAfterJump = true;
+            }
+            else if (landedAfterJump && !IsUnstableGrounded)
+            {
+                // Leaving a ledge without taking off starts an ordinary fall.
+                stableAfterJump = RejumpRecovery;
+                landedAfterJump = false;
+            }
+        }
 
         if (stateMachine.currentState != jumpState &&
             (IsStableGrounded || IsUnstableGrounded || IsBlockedBySteepSlope))

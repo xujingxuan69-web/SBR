@@ -22,6 +22,7 @@ public sealed class HorseRiderPreview : MonoBehaviour
     float? restingSeatHeight;
     Material[] materials;
     MeshFilter filter;
+    public Transform Seat => filter ? filter.transform : null;
     Transform[] bones;
     Matrix4x4[] bind;
     readonly Transform[] hands = new Transform[2], boots = new Transform[2];
@@ -580,7 +581,7 @@ public sealed class HorseRiderPreview : MonoBehaviour
         if (materials != null) foreach (var mat in materials) Destroy(mat);
     }
 
-    internal void DrawRiderOptions(GUIStyle button)
+    internal void DrawRiderOptions(GUIStyle button,System.Action<Rect> checkHover)
     {
         if (!filter) return;
         for (int i = 0; i <= Labels.Length; i++)
@@ -590,6 +591,7 @@ public sealed class HorseRiderPreview : MonoBehaviour
             if (choice == selected) GUI.backgroundColor = new Color(.36f, 1f, .79f);
             string label = choice < 0 ? "No rider" : Labels[i];
             if (GUILayout.Button((choice == selected ? ">   " : "") + label, button, GUILayout.Height(72))) Select(choice);
+            if (choice != selected && Event.current.type == EventType.Repaint) checkHover(GUILayoutUtility.GetLastRect());
             GUI.backgroundColor = previous;
         }
     }
