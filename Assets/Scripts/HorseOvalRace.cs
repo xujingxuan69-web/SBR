@@ -272,10 +272,29 @@ public sealed class HorseOvalRace : MonoBehaviour
     bool previousCursorVisible;
     bool cursorHeld;
     float cursorDownAt=-1;
+    bool windowFocused = true;
+
+    bool HasGameFocus()
+    {
+        if(!windowFocused || !Application.isFocused) return false;
+#if UNITY_EDITOR
+        var view=UnityEditor.EditorWindow.focusedWindow;
+        return view && view.GetType().Name=="GameView";
+#else
+        return true;
+#endif
+    }
 
     void DrawCursor()
     {
-        if(!raceCursor || Event.current.type!=EventType.Repaint || !Application.isFocused) return;
+        if(!raceCursor || Event.current.type!=EventType.Repaint) return;
+        if(!HasGameFocus())
+        {
+            if(Cursor.visible!=previousCursorVisible) Cursor.visible=previousCursorVisible;
+            cursorHeld=false;
+            cursorDownAt=-1;
+            return;
+        }
         var p=Event.current.mousePosition;
         bool inside=new Rect(0,0,Screen.width,Screen.height).Contains(p);
         if(Cursor.visible==inside) Cursor.visible=!inside;
@@ -285,11 +304,11 @@ public sealed class HorseOvalRace : MonoBehaviour
         if(!Input.GetMouseButton(0)) cursorHeld=false;
         float age=Time.unscaledTime-cursorDownAt;
         float press=cursorHeld ? 1 : Mathf.Clamp01((.14f-age)/.09f);
-        // RidingGlove.png: visible height 193 px, index fingertip at (22,57).
+        // Anchor the press animation at the index fingertip.
         // Compress toward the fingertip so even a held click stays on target.
-        float scale=cursorPixels/193f;
+        float scale=cursorPixels/233f;
         float sy=scale*(1-.065f*press);
-        var rect=new Rect(Mathf.Round(p.x-22*scale),Mathf.Round(p.y-57*sy),256*scale,256*sy);
+        var rect=new Rect(Mathf.Round(p.x-15*scale),Mathf.Round(p.y-15*sy),256*scale,256*sy);
         var shadow=rect;
         shadow.position+=new Vector2(.7f,1.8f)*Mathf.Max(1,cursorPixels/48f)*(1-.75f*press);
         Color tint=GUI.color;
@@ -1841,7 +1860,9 @@ public sealed class HorseOvalRace : MonoBehaviour
 
     void OnApplicationFocus(bool focused)
     {
+        windowFocused=focused;
         if(focused) return;
+        cursorDownAt=-1;
         cursorHeld=false;
         Cursor.visible=previousCursorVisible;
         heldHint=clickedHint=null;
